@@ -12,6 +12,9 @@ try {
   if (!id) throw new Error("Falta el número de factura en la dirección (factura.html?id=…).");
   const [factura, info] = await Promise.all([api("facturas", { id }), api("info")]);
   const empresa = info.empresa;
+  // Identidad de la empresa (v6.0): su logotipo, su color, sus condiciones de pago y su pie
+  const marca = info.marca ?? {};
+  if (marca.color) document.documentElement.style.setProperty("--rosa", marca.color);
 
   const rectificativa = factura.tipo === "rectificativa";
   document.title = `Factura ${factura.numero} · ${empresa.nombre}`;
@@ -19,7 +22,7 @@ try {
   contenedor.replaceChildren(...[
     h("header", { class: "cabecera" },
       h("div", {},
-        h("p", { class: "logo" }, "serena", h("span", {}, "|"), h("em", {}, "blush")),
+        marca.logo ? h("img", { class: "logo-empresa", src: marca.logo, alt: empresa.nombre }) : h("p", { class: "logo" }, "serena", h("span", {}, "|"), h("em", {}, "blush")),
         h("p", { class: "emisor" },
           h("strong", {}, empresa.nombre), h("br"),
           `NIF ${empresa.nif}`, h("br"),
@@ -57,9 +60,14 @@ try {
       h("dt", {}, `IVA ${factura.iva} %`), h("dd", {}, formato.moneda(factura.cuota)),
       h("dt", { class: "total" }, "Total"), h("dd", { class: "total" }, formato.moneda(factura.total))),
 
+    (marca.condiciones || marca.iban) && h("section", { class: "forma-pago" },
+      h("p", { class: "etiqueta" }, "Forma de pago"),
+      marca.condiciones && h("p", {}, marca.condiciones),
+      marca.iban && h("p", {}, "IBAN ", h("span", { class: "iban" }, marca.iban.replace(/(.{4})/g, "$1 ").trim()))),
+
     h("footer", { class: "pie" },
-      `${empresa.nombre} · NIF ${empresa.nif} · Factura emitida con serena | blush ERP-CRM. `,
-      "Empresa y datos ficticios con fines educativos."),
+      marca.pie_factura ? `${marca.pie_factura} ` : `${empresa.nombre} · NIF ${empresa.nif} · `,
+      "Factura emitida con serena | blush ERP-CRM. Empresa y datos ficticios con fines educativos."),
   ].filter(Boolean));
   imprimir.disabled = false;
   imprimir.addEventListener("click", () => print());

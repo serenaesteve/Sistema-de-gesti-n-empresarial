@@ -77,3 +77,26 @@ export function graficoLineas(filas, { x, series, maximo, sufijo = "", titulo = 
       h("thead", {}, h("tr", {}, h("th", {}, "Momento"), series.map((serie) => h("th", {}, serie.nombre)))),
       h("tbody", {}, filas.slice(-30).map((f) => h("tr", {}, h("th", {}, etiquetaX(f[x])), series.map((serie) => h("td", {}, f[serie.clave] ?? "—")))))));
 }
+
+// Anillo (v6.0, paneles de control): reparto de un total entre categorías (encargos por fase…).
+// Los colores son los de las insignias del ERP; cada porción lleva además su nombre y su cifra en la leyenda,
+// así que el color nunca es la única forma de distinguirlas.
+export function graficoAnillo(filas, { etiqueta, valor, formatear, titulo = "", color = (f) => f.color }) {
+  const total = filas.reduce((t, f) => t + (Number(f[valor]) || 0), 0);
+  const radio = 15.915;   // circunferencia de 100: cada porción mide su porcentaje
+  let acumulado = 0;
+  const porciones = total > 0 ? filas.filter((f) => Number(f[valor]) > 0).map((f) => {
+    const parte = (Number(f[valor]) / total) * 100;
+    const porcion = s("circle", { cx: 21, cy: 21, r: radio, class: `porcion ${color(f) ?? ""}`, "stroke-dasharray": `${parte} ${100 - parte}`, "stroke-dashoffset": 25 - acumulado },
+      s("title", {}, `${f[etiqueta]}: ${formatear(f[valor])}`));
+    acumulado += parte;
+    return porcion;
+  }) : [];
+  return h("div", { class: "anillo" },
+    s("svg", { viewBox: "0 0 42 42", class: "anillo-svg", "aria-hidden": "true" },
+      s("circle", { cx: 21, cy: 21, r: radio, class: "anillo-fondo" }), porciones,
+      s("text", { x: 21, y: 22.5, "text-anchor": "middle", class: "anillo-total" }, formatear(total))),
+    h("ul", { class: "anillo-leyenda", "aria-hidden": "true" }, filas.map((f) => h("li", {},
+      h("span", { class: `punto ${color(f) ?? ""}` }), h("span", {}, String(f[etiqueta] ?? "").replace(/^./, (l) => l.toUpperCase())), h("strong", {}, formatear(f[valor]))))),
+    tablaOculta(titulo, filas, etiqueta, valor, formatear));
+}

@@ -24,6 +24,10 @@ function antesDeBorrar(PDO $pdo, string $tabla, array $fila): void {
   if ($tabla === 'usuarios' && $fila['id'] === usuarioActual()['id']) {
     fallar('No puedes borrar tu propio usuario.', 409);
   }
+  if ($tabla === 'usuarios') {
+    foreach (['tokens', 'tokens_correo'] as $propia) $pdo->prepare("DELETE FROM $propia WHERE usuario_id = ?")->execute([$fila['id']]);
+    borrarCuenta($pdo, $GLOBALS['config_erp'], $fila['id']);
+  }
 }
 
 // ---------- Pedidos: precio guardado y stock reservado ----------

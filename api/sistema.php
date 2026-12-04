@@ -115,6 +115,11 @@ function diagnostico(array $config, array $esquema): array {
     $anotar('Instalación', 'Motor de base de datos', $instalacion['motor'] . ($recomendado ? " (recomendado para el perfil: $recomendado)" : ''),
       !$recomendado || $recomendado === $instalacion['motor'] ? 'ok' : 'aviso',
       !$recomendado || $recomendado === $instalacion['motor'] ? '' : 'Con varios usuarios a la vez conviene MySQL: se puede migrar con una copia de seguridad.');
+    $correo = configCorreo();
+    $abierto = $correo && (fileperms(rutaCorreo()) & 0004);
+    $anotar('Instalación', 'Correo saliente', $correo ? "{$correo['remitente']} por {$correo['host']}" : 'sin configurar', $correo && !$abierto ? 'ok' : 'aviso',
+      $abierto ? 'datos/correo.json guarda una contraseña: cualquier usuario del servidor puede leerlo (usa chmod 640).'
+        : ($correo ? '' : 'Sin correo no se puede recuperar la contraseña (despliegue/configurar-correo.sh).'));
     $entorno = $instalacion['entorno'] ?? '?';
     $anotar('Instalación', 'Entorno', $entorno, 'ok', ENTORNOS[$entorno] ?? '');
     try {

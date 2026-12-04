@@ -7,5 +7,5 @@
   "vistas": ["panel", "registro", "sistema", "ajustes", "modulos", "api", "informes", "analisis", "consultas", "rendimiento", "intercambio", "formularios", "tareas"],
   "dependencias": [],
   "obligatorio": true,
-  "version": "5.1"
+  "version": "6.1"
 }

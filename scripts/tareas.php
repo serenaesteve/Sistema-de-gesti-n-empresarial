@@ -26,6 +26,17 @@ try {
     }
   } else {
     $resultados = ejecutarPendientes($pdo, $esquema);
+    // Y las de cada cuenta de empresa, en su base de datos: si una falla, las demás siguen
+    $cuentas = $pdo->query("SELECT email FROM usuarios WHERE rol = 'equipo' ORDER BY id")->fetchAll(PDO::FETCH_COLUMN);
+    foreach ($cuentas as $email) {
+      try {
+        [$pdoCuenta, , $esquemaCuenta] = abrirEmpresa($config, $esquema, $email);
+        $GLOBALS['usuario_actual'] = usuarioTareas();
+        foreach (ejecutarPendientes($pdoCuenta, $esquemaCuenta) as $nombre => $r) $resultados["$email · $nombre"] = $r;
+      } catch (Throwable $e) {
+        $resultados["$email"] = ['estado' => 'error', 'mensaje' => $e->getMessage()];
+      }
+    }
   }
   $hora = date('Y-m-d H:i:s');
   if (!$resultados) echo "[$hora] Ninguna tarea pendiente\n";

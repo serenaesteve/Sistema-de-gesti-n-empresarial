@@ -16,6 +16,7 @@ const PERIODOS_TAREA = [
 const HORA_TAREAS = '07:00';
 const FORMATOS_TAREA = ['csv' => 'CSV (Excel)', 'xlsx' => 'Excel (.xlsx)', 'json' => 'JSON (otros programas)'];
 const CONSERVAR_EXTRACCIONES = 30;   // archivos por tarea; los más antiguos se borran
+const MAX_TAREAS_CUENTA = 10;        // en una cuenta de empresa: el disco del servidor es de todos
 
 // Fechas reales de un periodo relativo, calculadas el día en que se ejecuta
 function fechasPeriodo(string $periodo, ?int $momento = null): array {
@@ -42,9 +43,10 @@ function proximaEjecucion(string $frecuencia, ?int $desde = null): string {
   return date('Y-m-d H:i:s', $siguiente);
 }
 
+// Cada cuenta de empresa tiene la suya (la prepara entrarEnCuenta); el ERP principal, datos/extracciones/
 function carpetaExtracciones(): string {
-  $carpeta = dirname(rutaInstalacion()) . '/extracciones';
-  if (!is_dir($carpeta) && !@mkdir($carpeta, 0777, true)) {
+  $carpeta = $GLOBALS['carpeta_extracciones'] ?? dirname(rutaInstalacion()) . '/extracciones';
+  if (!is_dir($carpeta) && !@mkdir($carpeta, 0750, true)) {
     throw new RuntimeException('No se pudo crear la carpeta datos/extracciones/ para guardar las extracciones.');
   }
   return $carpeta;
@@ -101,6 +103,9 @@ function validarTarea(PDO $pdo, array $esquema, array $usuario, array $entrada):
 }
 
 function guardarTarea(PDO $pdo, array $esquema, array $usuario, array $entrada, ?int $id): array {
+  if ($id === null && isset($GLOBALS['prefijo_formularios']) && (int)$pdo->query('SELECT COUNT(*) FROM tareas')->fetchColumn() >= MAX_TAREAS_CUENTA) {
+    fallar('Como mucho ' . MAX_TAREAS_CUENTA . ' tareas programadas por cuenta.', 409);
+  }
   if ($id !== null) {
     $consulta = $pdo->prepare('SELECT * FROM tareas WHERE id = ?');
     $consulta->execute([$id]);
@@ -154,7 +159,7 @@ function ejecutarTarea(PDO $pdo, array $esquema, array $tarea, string $origen): 
       default => textoCsv($resultado),
     };
     if (file_put_contents($archivo, $contenido) === false) throw new RuntimeException('No se pudo escribir en datos/extracciones/');
-    @chmod($archivo, 0666);
+    @chmod($archivo, 0640);
     $estado = 'ok';
     $filas = count($resultado['filas']);
     $mensaje = str_starts_with($tarea['informe'], 'consulta:') ? "Consulta «{$resultado['titulo']}»" : "{$resultado['titulo']} del $desde al $hasta";

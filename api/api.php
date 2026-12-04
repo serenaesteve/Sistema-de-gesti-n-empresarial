@@ -14,6 +14,7 @@
 //   Sesión:
 //   GET    api.php?recurso=sesion                  Usuario conectado y sus permisos (o null)
 //   POST   api.php?recurso=entrar · salir · mi-clave
+//   POST   api.php?recurso=crear-cuenta            Crea una cuenta de solo lectura y entra con ella
 //
 //   Aplicación:
 //   GET    api.php?recurso=menu | esquema | info   Datos para montar la interfaz
@@ -48,6 +49,17 @@
 //   GET    api.php?recurso=rendimiento&horas=24 · POST &accion=muestra|medir   Rendimiento (admin)
 //   GET    api.php?recurso=rendimiento&explicar=5                           Plan de una consulta lenta (admin)
 //
+//   Adaptación a la empresa (RA4, v6.0):
+//   GET    api.php?recurso=personalizar[&que=exportar]                   Lo adaptado y lo que se puede adaptar
+//   POST   api.php?recurso=personalizar&que=campo|tabla|vista|importar   PUT &que=campo|tabla&id= · &que=formulario|flujo&tabla=
+//   DELETE api.php?recurso=personalizar&que=campo|tabla|vista&id= · &que=formulario|flujo&tabla=
+//   GET    api.php?recurso=vistas[&vista=v_nombre[&formato=csv|xlsx|json]]   Vistas de la base de datos
+//   GET    api.php?recurso=paneles[&id=2[&datos=1]] · POST · PUT &id= · DELETE &id=   Paneles de control
+//   GET    api.php?recurso=disenos[&id=3[&datos=1&desde=&hasta=][&formato=csv|xlsx]] · POST · PUT · DELETE   Informes a medida
+//   GET    api.php?recurso=integraciones · POST &accion=sincronizar|instalar|ejecutar|adaptar   Integración con SBD
+//   POST   api.php?recurso=token {email, clave, aplicacion} → {token}   DELETE token (con el token): cerrar
+//   GET    api.php?recurso=tokens · DELETE &id=   Aplicaciones conectadas con mi cuenta
+//
 //   Otros programas: cualquier recurso de datos con la cabecera X-API-Key (sin sesión ni X-Blush).
 //   GET    api.php?recurso=clientes[&q=&orden=&dir=&pagina=&formato=csv]
 //   GET    api.php?recurso=clientes&id=3           Un registro
@@ -67,6 +79,9 @@ $config  = require __DIR__ . '/config.php';
 $esquema = require __DIR__ . '/esquema.php';
 date_default_timezone_set($config['zona_horaria']);
 require __DIR__ . '/auth.php';
+require __DIR__ . '/cuentas.php';
+require __DIR__ . '/correo.php';
+require __DIR__ . '/mi-cuenta.php';
 require __DIR__ . '/bd.php';
 require __DIR__ . '/instalacion.php';
 require __DIR__ . '/migraciones.php';
@@ -83,6 +98,10 @@ require __DIR__ . '/formularios.php';
 require __DIR__ . '/tareas.php';
 require __DIR__ . '/rendimiento.php';
 require __DIR__ . '/analisis.php';
+require __DIR__ . '/personalizacion.php';   // v6.0 (RA4)
+require __DIR__ . '/paneles.php';
+require __DIR__ . '/disenos.php';
+require __DIR__ . '/integracion-sbd.php';
 require __DIR__ . '/nucleo.php';
 
 $recurso = $_GET['recurso'] ?? '';
@@ -90,13 +109,31 @@ $metodo  = $_SERVER['REQUEST_METHOD'];
 $id      = isset($_GET['id']) ? (int)$_GET['id'] : null;
 
 $claveApi = $_SERVER['HTTP_X_API_KEY'] ?? null;
+$token = tokenDeLaPeticion();
 $inicioPeticion = hrtime(true);
+
+// CORS (v6.0): solo las webs de la lista (serena | iu) pueden llamar a la API desde el navegador, y sin cookies:
+// se identifican con un token, nunca con la sesión del ERP.
+$origen = $_SERVER['HTTP_ORIGIN'] ?? '';
+if ($origen !== '' && in_array($origen, $config['origenes'], true)) {
+  header("Access-Control-Allow-Origin: $origen");
+  header('Vary: Origin');
+  header('Access-Control-Allow-Headers: Authorization, Content-Type');
+  header('Access-Control-Allow-Methods: GET, POST, PUT, DELETE, OPTIONS');
+  header('Access-Control-Expose-Headers: Content-Disposition');
+  header('Access-Control-Max-Age: 600');
+}
+if ($metodo === 'OPTIONS') {
+  http_response_code(204);
+  exit;
+}
 
 try {
   // Protección CSRF extra: las escrituras con sesión deben llevar la cabecera que pone nucleo/js/api.js.
-  // Un formulario de otra web no puede añadir cabeceras propias. Con clave de API no hay cookies.
+  // Un formulario de otra web no puede añadir cabeceras propias. Con clave de API o con token no hay cookies.
   // El formulario público es la excepción: no usa sesión ni cookies, así que no hay nada que falsificar.
-  if ($metodo !== 'GET' && $claveApi === null && $recurso !== 'formulario-publico' && ($_SERVER['HTTP_X_BLUSH'] ?? '') !== '1') fallar('Petición no permitida', 403);
+  if ($metodo !== 'GET' && $claveApi === null && $token === null && !in_array($recurso, ['formulario-publico', 'token'], true)
+    && ($_SERVER['HTTP_X_BLUSH'] ?? '') !== '1') fallar('Petición no permitida', 403);
 
   // ---------- Instalación ----------
 
@@ -133,6 +170,7 @@ try {
     responder([
       'instalado' => true, 'version' => VERSION_APP, 'entorno' => $config['instalacion']['entorno'],
       'version_instalada' => $config['instalacion']['version'] ?? null, 'actualizacion' => count($pendientes),
+      'correo' => configCorreo() !== null,
     ]);
   }
 
@@ -149,6 +187,7 @@ try {
     }
     if ($recurso === 'entrar' && $metodo === 'POST') responder(entrar($pdo, leerCuerpo()));
     if ($recurso === 'salir' && $metodo === 'POST') { salir(); responder(null); }
+    if (in_array($recurso, ['crear-cuenta', 'recuperar-clave', 'restablecer-clave'], true)) fallar('El ERP está en mantenimiento. Inténtalo dentro de un rato.', 503);
     $usuario = exigirSesion($pdo);
     if ($recurso !== 'actualizar') fallar('El ERP está en mantenimiento: hay una actualización pendiente.', 503, ['actualizacion' => count($pendientes)]);
     if ($usuario['rol'] !== 'admin') fallar('Solo un administrador puede actualizar el ERP.', 403);
@@ -161,9 +200,13 @@ try {
 
   $ajustes = leerAjustes($pdo, $config, $catalogo);
   $config = aplicarAjustes($config, $esquema, $ajustes);
+  // Lo que ha adaptado la empresa (v6.0): campos, tablas, formularios y procesos propios
+  $esquemaBase = $esquema;
+  $esquema = personalizarEsquema($pdo, $esquemaBase);
   $GLOBALS['modulos_activos'] = $ajustes['modulos'];
   $GLOBALS['iva_general'] = (int)$config['empresa']['iva'];
   $GLOBALS['config_erp'] = $config;
+  $GLOBALS['marca_empresa'] = $ajustes['marca'];
 
   // Tiempo de cada petición, para la pantalla de Rendimiento (RA3, criterio f)
   register_shutdown_function(fn() => anotarPeticion($pdo, $recurso, $metodo, $inicioPeticion));
@@ -171,10 +214,22 @@ try {
   // ---------- Formularios web públicos (sin sesión) ----------
 
   if ($recurso === 'formulario-publico') {
-    $formulario = formularioPublico($pdo, $esquema, (string)($_GET['f'] ?? ''));
+    $slug = (string)($_GET['f'] ?? '');
+    // Los de una cuenta llevan delante el prefijo de la cuenta (v6.1) y se atienden en su base de datos
+    if (preg_match('/^([0-9a-f]{12})-(.+)$/', $slug, $m) && ($cuenta = cuentaDePrefijo($pdo, $config, $m[1]))) {
+      [$pdo, $config, , , $esquema] = entrarEnCuenta($pdo, $config, $esquemaBase, $ajustes, $catalogo, $cuenta);
+      $slug = $m[2];
+    }
+    $formulario = formularioPublico($pdo, $esquema, $slug);
     if ($metodo === 'POST') responder(enviarFormulario($pdo, $config, $esquema, $formulario, leerCuerpo()), 201);
     responder(definicionPublica($config, $esquema, $formulario));
   }
+
+  // ---------- Crear cuenta desde la pantalla de acceso (sin sesión) ----------
+
+  if ($recurso === 'crear-cuenta' && $metodo === 'POST') responder(crearCuenta($pdo, $config, $esquema, leerCuerpo()), 201);
+  if ($recurso === 'recuperar-clave' && $metodo === 'POST') responder(recuperarClave($pdo, $config, leerCuerpo()));
+  if ($recurso === 'restablecer-clave' && $metodo === 'POST') responder(restablecerClave($pdo, leerCuerpo()));
 
   // ---------- Otros programas con clave de API ----------
 
@@ -193,25 +248,45 @@ try {
     crud($pdo, $config, $esquema, $usuario, $recurso, $metodo, $id);
   }
 
-  iniciarSesion();
+  // ---------- Otras aplicaciones con la cuenta de una persona (token, v6.0) ----------
 
-  // Rutas de sesión
-  if ($recurso === 'sesion') {
-    $usuario = cargarUsuario($pdo);
-    responder($usuario ? ['usuario' => $usuario, 'permisos' => permisosDe($esquema, $usuario)] : ['usuario' => null]);
-  }
-  if ($recurso === 'entrar' && $metodo === 'POST') responder(entrar($pdo, leerCuerpo()));
-  if ($recurso === 'salir' && $metodo === 'POST') {
-    if (cargarUsuario($pdo)) registrar($pdo, 'salir', 'sesion', usuarioActual()['id'], 'Cierre de sesión de ' . usuarioActual()['nombre']);
-    salir();
-    responder(null);
+  if ($recurso === 'token' && $metodo === 'POST') responder(crearToken($pdo, leerCuerpo()), 201);
+
+  if ($token !== null) {
+    $usuario = usuarioToken($pdo, $token);
+    if ($recurso === 'token' && $metodo === 'DELETE') {
+      cerrarToken($pdo, $usuario, $GLOBALS['token_id']);
+      responder(null);
+    }
+  } else {
+    iniciarSesion();
+    // Rutas de sesión
+    if ($recurso === 'sesion' && !cargarUsuario($pdo)) responder(['usuario' => null]);
+    if ($recurso === 'entrar' && $metodo === 'POST') responder(entrar($pdo, leerCuerpo()));
+    if ($recurso === 'salir' && $metodo === 'POST') {
+      if (cargarUsuario($pdo)) registrar($pdo, 'salir', 'sesion', usuarioActual()['id'], 'Cierre de sesión de ' . usuarioActual()['nombre']);
+      salir();
+      responder(null);
+    }
+    $usuario = exigirSesion($pdo);
+    session_write_close(); // a partir de aquí no se escribe en la sesión: no bloquea otras peticiones
   }
 
-  $usuario = exigirSesion($pdo);
-  session_write_close(); // a partir de aquí no se escribe en la sesión: no bloquea otras peticiones
+  // Una cuenta «equipo» trabaja en su propia base de datos: desde aquí, $pdo y $config ya no llegan al ERP principal.
+  // La contraseña y los tokens están en el principal, y por eso «mi-clave» y «tokens» usan $pdoGeneral.
+  $pdoGeneral = $pdo;
+  $GLOBALS['pdo_general'] = $pdoGeneral;
+  $cuentaPropia = $usuario['rol'] === 'equipo';
+  if ($cuentaPropia) {
+    [$pdo, $config, $ajustes, $esquemaBase, $esquema] = entrarEnCuenta($pdoGeneral, $config, $esquemaBase, $ajustes, $catalogo, $usuario);
+  }
+  $GLOBALS['cuenta_integracion'] = $cuentaPropia ? strtolower((string)$usuario['email']) : 'principal';
+
+  // Después de cambiar de base de datos: los permisos incluyen las tablas propias de la empresa
+  if ($recurso === 'sesion') responder(['usuario' => $usuario, 'permisos' => permisosDe($esquema, $usuario), 'token' => $token !== null]);
 
   $acciones = ['facturar', 'rectificar', 'restaurar', 'mi-clave', 'modulos', 'ajustes', 'claves', 'reinstalar', 'actualizar',
-    'consultas', 'intercambio', 'formularios', 'tareas', 'rendimiento'];
+    'consultas', 'intercambio', 'formularios', 'tareas', 'rendimiento', 'personalizar', 'paneles', 'disenos', 'integraciones', 'tokens', 'mi-cuenta'];
   if ($metodo !== 'GET' && !isset($esquema[$recurso]) && !in_array($recurso, $acciones, true)) fallar('Método no permitido', 405);
   if (in_array($recurso, ['facturar', 'rectificar', 'restaurar', 'mi-clave', 'reinstalar'], true) && $metodo !== 'POST') fallar('Método no permitido', 405);
 
@@ -221,21 +296,27 @@ try {
       foreach ($esquema as $clave => $modulo) {
         $menu[] = ['id' => $clave, 'titulo' => $modulo['titulo'], 'icono' => $modulo['icono'], 'grupo' => $modulo['grupo']];
       }
+      $menu[] = ['id' => 'paneles',     'titulo' => 'Paneles de control', 'icono' => 'paneles', 'grupo' => 'Análisis'];
       $menu[] = ['id' => 'informes',    'titulo' => 'Informes',    'icono' => 'informes',    'grupo' => 'Análisis'];
+      $menu[] = ['id' => 'disenos',     'titulo' => 'Informes a medida', 'icono' => 'diseno', 'grupo' => 'Análisis'];
       $menu[] = ['id' => 'analisis',    'titulo' => 'Análisis',    'icono' => 'analisis',    'grupo' => 'Análisis'];
       $menu[] = ['id' => 'consultas',   'titulo' => 'Consultas',   'icono' => 'consultas',   'grupo' => 'Análisis'];
+      $menu[] = ['id' => 'vistas',      'titulo' => 'Vistas',      'icono' => 'vistas',      'grupo' => 'Análisis'];
       $menu[] = ['id' => 'rendimiento', 'titulo' => 'Rendimiento', 'icono' => 'rendimiento', 'grupo' => 'Análisis'];
       $menu[] = ['id' => 'intercambio', 'titulo' => 'Importar y exportar', 'icono' => 'intercambio', 'grupo' => 'Datos'];
       $menu[] = ['id' => 'formularios', 'titulo' => 'Formularios web', 'icono' => 'formularios', 'grupo' => 'Datos'];
       $menu[] = ['id' => 'tareas',      'titulo' => 'Tareas programadas', 'icono' => 'tareas', 'grupo' => 'Datos'];
+      $menu[] = ['id' => 'integraciones', 'titulo' => 'Integraciones', 'icono' => 'integraciones', 'grupo' => 'Datos'];
+      $menu[] = ['id' => 'personalizar', 'titulo' => 'Personalizar', 'icono' => 'personalizar', 'grupo' => 'Administración'];
       $menu[] = ['id' => 'registro', 'titulo' => 'Registro', 'icono' => 'registro', 'grupo' => 'Administración'];
       $menu[] = ['id' => 'modulos',  'titulo' => 'Módulos',  'icono' => 'modulos',  'grupo' => 'Administración'];
       $menu[] = ['id' => 'ajustes',  'titulo' => 'Ajustes',  'icono' => 'ajustes',  'grupo' => 'Administración'];
       $menu[] = ['id' => 'api',      'titulo' => 'Acceso API', 'icono' => 'llave',  'grupo' => 'Administración'];
       $menu[] = ['id' => 'sistema',  'titulo' => 'Sistema',  'icono' => 'sistema',  'grupo' => 'Administración'];
       // Agrupado por sección; solo lo que el usuario puede ver y cuyo módulo está activo
-      $grupos = [null, 'Ventas', 'Compras', 'Análisis', 'Datos', 'Administración'];
-      usort($menu, fn($a, $b) => array_search($a['grupo'], $grupos) <=> array_search($b['grupo'], $grupos));
+      $grupos = [null, 'Ventas', 'Compras', 'Mi empresa', 'Análisis', 'Datos', 'Administración'];
+      $posicion = fn($g) => ($i = array_search($g, $grupos, true)) === false ? 3 : $i;
+      usort($menu, fn($a, $b) => $posicion($a['grupo']) <=> $posicion($b['grupo']));
       responder(array_values(array_filter($menu, fn($m) => puede($esquema, $usuario, 'ver', $m['id']))));
 
     case 'esquema':
@@ -243,7 +324,7 @@ try {
 
     case 'info':
       responder([
-        'app' => $config['app'], 'empresa' => $config['empresa'], 'entorno' => entorno($config),
+        'app' => $config['app'], 'empresa' => $config['empresa'], 'marca' => $ajustes['marca'], 'entorno' => $cuentaPropia ? null : entorno($config),
         'modulos' => $ajustes['modulos'], 'perfil' => $config['instalacion']['perfil'] ?? null,
         'entorno_erp' => $config['instalacion']['entorno'], 'entornos' => ENTORNOS,
       ]);
@@ -254,6 +335,8 @@ try {
     case 'registro':
       exigirPermiso($esquema, $usuario, 'ver', 'registro');
       $filas = $pdo->query('SELECT * FROM registro ORDER BY id DESC LIMIT 200')->fetchAll();
+      // Un comercial está en el ERP principal: solo las operaciones de lo que puede ver, ni sesiones, ni usuarios, ni sistema
+      if ($usuario['rol'] === 'comercial') $filas = array_values(array_filter($filas, fn($f) => isset($esquema[$f['recurso']]) && puede($esquema, $usuario, 'ver', $f['recurso'])));
       responder(array_map(fn($f) => [...$f, 'id' => (int)$f['id'], 'registro_id' => $f['registro_id'] === null ? null : (int)$f['registro_id']], $filas));
 
     case 'sistema':
@@ -275,10 +358,10 @@ try {
       if ($metodo === 'POST') {
         $cuerpo = leerCuerpo();
         $guardados = cambiarAjustes($pdo, $ajustes, $cuerpo);
-        if (isset($cuerpo['entorno'])) cambiarEntorno($pdo, $config, (string)$cuerpo['entorno']);
+        if (isset($cuerpo['entorno']) && !$cuentaPropia) cambiarEntorno($pdo, $config, (string)$cuerpo['entorno']);
         responder($guardados);
       }
-      responder($ajustes + ['entorno' => $config['instalacion']['entorno']]);
+      responder($cuentaPropia ? $ajustes : $ajustes + ['entorno' => $config['instalacion']['entorno']]);
 
     case 'claves':
       exigirPermiso($esquema, $usuario, 'ver', 'api');
@@ -338,9 +421,13 @@ try {
         if ($usuario['rol'] !== 'admin') fallar('La consola SQL es solo para administración.', 403);
         $resultado = ejecutarSql($config, $esquema, $sql, $pdo, !empty($_GET['explicar']));
       } elseif ($definicion !== null) {
-        $resultado = ejecutarConstructor($pdo, $esquema, $usuario, $definicion, !empty($_GET['explicar']));
+        // Parámetros de una consulta con preguntas: p0, p1… (el número es la posición del filtro)
+        $parametros = [];
+        foreach ($_GET as $k => $v) if (preg_match('/^p(\d)$/', (string)$k, $m)) $parametros[(int)$m[1]] = $v;
+        $resultado = ejecutarConstructor($pdo, $esquema, $usuario, $definicion + ['parametros' => $parametros], !empty($_GET['explicar']));
       } else {
-        responder(['guardadas' => listarConsultas($pdo, $usuario), 'recursos' => recursosConsultables($esquema, $usuario),
+        responder(['guardadas' => array_map(fn($c) => $c + ['preguntas' => $c['tipo'] === 'sql' ? [] : preguntasConsulta($esquema, $c['definicion'])], listarConsultas($pdo, $usuario)),
+          'recursos' => recursosConsultables($esquema, $usuario),
           'operadores' => array_keys(OPERADORES), 'agregaciones' => array_keys(AGREGACIONES), 'sql' => $usuario['rol'] === 'admin', 'limite' => LIMITE_FILAS]);
       }
       if (in_array($_GET['formato'] ?? '', ['csv', 'json', 'xlsx'], true)) {
@@ -396,6 +483,37 @@ try {
       if (isset($_GET['explicar'])) responder(explicarLenta($pdo, $config, $esquema, (int)$_GET['explicar']));
       responder(datosRendimiento($pdo, $config, $esquema, (int)($_GET['horas'] ?? 24)));
 
+    // ---------- Adaptación a la empresa (RA4, v6.0) ----------
+
+    case 'personalizar':
+      exigirPermiso($esquema, $usuario, 'ver', 'personalizar');
+      rutaPersonalizar($pdo, $esquemaBase, $esquema, $usuario, $metodo, $id);
+
+    case 'vistas':
+      exigirPermiso($esquema, $usuario, 'ver', 'vistas');
+      if (isset($_GET['vista'])) {
+        $datos = datosVista($pdo, (string)$_GET['vista']);
+        if (in_array($_GET['formato'] ?? '', ['csv', 'json', 'xlsx'], true)) exportarResultado($datos, $_GET['formato'], $datos['clave']);
+        responder($datos);
+      }
+      responder(listarVistas($pdo));
+
+    case 'paneles':
+      exigirPermiso($esquema, $usuario, 'ver', 'paneles');
+      rutaPaneles($pdo, $config, $esquema, $usuario, $metodo, $id);
+
+    case 'disenos':
+      exigirPermiso($esquema, $usuario, 'ver', 'disenos');
+      rutaDisenos($pdo, $config, $esquema, $usuario, $metodo, $id);
+
+    case 'integraciones':
+      exigirPermiso($esquema, $usuario, 'ver', 'integraciones');
+      rutaIntegraciones($pdo, $config, $esquema, $usuario, $metodo);
+
+    case 'tokens':
+      if ($metodo === 'DELETE') { exigirId($id); cerrarToken($pdoGeneral, $usuario, $id); responder(['id' => $id]); }
+      responder(listarTokens($pdoGeneral, $usuario));
+
     case 'facturar':
     case 'rectificar':
       exigirPermiso($esquema, $usuario, $recurso === 'facturar' ? 'crear' : 'editar', 'facturas');
@@ -421,8 +539,14 @@ try {
       responder(restaurarCopia($pdo, $esquema, leerCuerpo()));
 
     case 'mi-clave':
-      cambiarMiClave($pdo, $usuario, leerCuerpo());
+      cambiarMiClave($pdoGeneral, $usuario, leerCuerpo());
       responder(null);
+
+    case 'mi-cuenta':
+      if ($token !== null) fallar('Descargar o borrar la cuenta solo se puede desde el ERP.', 403);
+      if ($metodo === 'POST' && ($_GET['accion'] ?? '') === 'borrar') responder(borrarMiCuenta($pdoGeneral, $config, $usuario, leerCuerpo()));
+      if ($metodo !== 'GET') fallar('Método no permitido', 405);
+      exportarMisDatos($pdoGeneral, $pdo, $config, $esquema, $usuario, $cuentaPropia);
 
     default:
       if (!isset($esquema[$recurso])) fallar("Recurso desconocido: $recurso", 404);
@@ -433,6 +557,11 @@ try {
   echo json_encode(['ok' => false, 'error' => $e->getMessage(), 'errores' => (object)$e->errores], JSON_UNESCAPED_UNICODE);
 } catch (Throwable $e) {
   error_log('Blush ERP: ' . $e->getMessage());
+  if (str_contains($e->getMessage(), 'database or disk is full')) {
+    http_response_code(507);
+    echo json_encode(['ok' => false, 'error' => 'Tu cuenta ha llegado al límite de 50 MB. Borra datos para seguir guardando.', 'errores' => new stdClass()], JSON_UNESCAPED_UNICODE);
+    exit;
+  }
   // PDOException también es RuntimeException, pero su mensaje puede revelar SQL interno:
   // solo se muestra en el entorno de desarrollo.
   $propio = $e instanceof RuntimeException && !$e instanceof PDOException;

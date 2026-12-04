@@ -1,0 +1,43 @@
+﻿Nombre;Empresa;NIF / CIF;Email;Teléfono;Dirección;Ciudad;Código postal;IBAN;Estado;Canal;Condiciones de pago;Notas;Persona de contacto
+Arrossos Sequiol;Arrossos Sequiol S.L.;B23723356;vicent@arrossossequiol.example;965900847;C/ del Mar de Cabanyal 18;València;46011;ES8290006780887465479688;activo;restaurante;30 días;;Vicent Climent
+Taverna El Rogle;Taverna El Rogle;B50555432;marta@tavernaelrogle.example;969121349;Pl. del Rogle 3;València;46002;ES6390009220239057097071;activo;restaurante;30 días;Pide la vajilla con su logotipo;Marta Senent
+Casa Marjal;Casa Marjal Restaurant S.L.;B76021005;toni@casamarjalrestaura.example;962050838;Av. de la Marjal 41;Sueca;46410;ES2190006453516171999681;activo;restaurante;30 días;;Toni Ribes
+Bistró Rajolí;Bistró Rajolí;B29434198;lucia@bistrorajoli.example;966118558;C/ de Russafa 66;València;46005;;activo;restaurante;contado;;Lucía Gimeno
+La Cuina de Tona;La Cuina de Tona S.L.;B50343953;antonia@lacuinadetona.example;961046270;C/ Montcada 12;Xàtiva;46800;ES3190002749500313876443;activo;restaurante;30 días;;Antonia Peris
+Fumeral;Fumeral Gastronomia S.L.;B18662759;pau@fumeralgastronomia.example;964033297;Rambla Méndez Núñez 70;Alacant;03002;ES8090006216743112190805;activo;restaurante;60 días;;Pau Bellver
+Mesón del Palmar;Mesón del Palmar;B65477440;jose@mesondelpalmar.example;969248388;C/ del Palmar 9;Elx;03203;;activo;restaurante;contado;Pide la vajilla con su logotipo;José Luis Sanchis
+Arrocería Barraca Blanca;Arrocería Barraca Blanca S.L.;B40655326;rosa@arroceriabarracabl.example;963118029;C/ Caleta 22;El Palmar;46012;ES2190007109741564682646;activo;restaurante;30 días;;Rosa Mompó
+Atelier Nòrdic Food;Atelier Nòrdic Food S.L.;B88544002;ingrid@ateliernordicfood.example;968190363;C/ de la Princesa 31;Barcelona;08003;ES3090009163934236159352;activo;restaurante;30 días;Pide la vajilla con su logotipo;Ingrid Soler
+Taberna Azulejo;Taberna Azulejo;B23385537;diego@tabernaazulejo.example;962298282;C/ del Ave María 14;Madrid;28012;;activo;restaurante;contado;Pide la vajilla con su logotipo;Diego Martos
+Ostrería Nàcar;Ostrería Nàcar S.L.;B18672147;clara@ostrerianacar.example;968228241;Explanada del Port 7;Dénia;03700;ES0290007227900165639290;activo;restaurante;30 días;Pide la vajilla con su logotipo;Clara Ivars
+Raïm Wine Bar;Raïm Wine Bar;B94714979;hector@raimwinebar.example;961983028;C/ Major 88;Castelló de la Plana;12001;;activo;restaurante;contado;Pide la vajilla con su logotipo;Hèctor Mas
+Hotel Palmeral de Llevant;Hotel Palmeral de Llevant S.A.;B53533378;silvia@hotelpalmeraldelle.example;962436565;Av. de la Costa Blanca 140;Alacant;03016;ES5990007011110739189976;activo;hotel;60 días;Pide la vajilla con su logotipo;Silvia Albors
+Hostal Vora Mar;Hostal Vora Mar S.L.;B56411838;jordi@hostalvoramar.example;969429713;Ctra. de les Marines 25;Dénia;03700;ES3190005040405850501431;activo;hotel;30 días;Pide la vajilla con su logotipo;Jordi Llopis
+Masia Cal Teixidor;Masia Cal Teixidor S.L.;B09413899;montse@masiacalteixidor.example;968598125;Partida Teixidor s/n;Morella;12300;ES6390009067405732747145;activo;hotel;30 días;Pide la vajilla con su logotipo;Montse Ferrer
+Hotel Rambla Antiga;Hotel Rambla Antiga S.L.;B90837162;carmen@hotelramblaantiga.example;966376061;C/ Ample 19;Barcelona;08002;ES8990006853407951248929;activo;hotel;60 días;Pide la vajilla con su logotipo;Carmen Ruiz
+Agroturismo Les Moreres;Agroturismo Les Moreres;B15104128;bernat@agroturismolesmore.example;962107139;Camí de les Moreres 4;Ontinyent;46870;ES7590002214874479655313;activo;hotel;30 días;;Bernat Vidal
+Terra i Taula;Terra i Taula Botiga S.L.;B77689487;nuria@terraitaulabotiga.example;961620357;C/ de Cavallers 25;València;46003;ES2690009551537618869932;activo;tienda;30 días;;Núria Pons
+Objetos con Alma;Objetos con Alma S.L.;B95491452;beatriz@objetosconalma.example;966701543;C/ de Fuencarral 102;Madrid;28004;ES7390007594362879984075;activo;tienda;30 días;;Beatriz Lozano
+La Cerámica de Gràcia;La Cerámica de Gràcia S.L.;B00268458;oriol@laceramicadegracia.example;967016896;C/ de Verdi 47;Barcelona;08012;ES6890001949650646689935;activo;tienda;30 días;;Oriol Puig
+Casa Tarongina Decoración;Casa Tarongina Decoración;B91560284;elena@casataronginadecor.example;961074648;C/ de Colón 60;València;46004;;activo;tienda;contado;;Elena Vives
+Mercat de Disseny;Mercat de Disseny S.L.;B42466565;aitana@mercatdedisseny.example;966159916;C/ de San Francisco 15;Alacant;03001;ES0990000146192328385004;activo;tienda;30 días;;Aitana Roig
+Nido Concept Store;Nido Concept Store;B37783651;paula@nidoconceptstore.example;962773721;C/ de la Ribera 6;Bilbao;48005;ES4890003945725496207196;activo;tienda;30 días;;Paula Herrero
+Arcilla y Lino;Arcilla y Lino S.L.;B48398457;sofia@arcillaylino.example;964333812;C/ de Santa María la Blanca 11;Sevilla;41004;ES0990006169753208589880;activo;tienda;60 días;;Sofía Navarro
+Distribuciones Hostelería Túria;Distribuciones Hostelería Túria S.L.;B39477294;ramon@distribucioneshost.example;962318650;Pol. Fuente del Jarro, C/ Ciudad de Sevilla 30;Paterna;46980;ES4390009240706306915887;activo;distribuidor;60 días;;Ramón Esteve
+Equipaments Cuina Llevant;Equipaments Cuina Llevant S.L.;B21962741;ferran@equipamentscuinall.example;966743058;Av. del Grau 112;Gandia;46701;ES9190006511923359983785;activo;distribuidor;60 días;;Ferran Doménech
+Laura Ortega Beltrán;;27298520G;laura.ortega@correo.example;636947636;C/ Sant Vicent 9;Madrid;28010;;activo;particular;contado;Compra por la tienda online;
+Marc Sabater Llorens;;72851225J;marc.sabater@correo.example;645338820;C/ Major 4;Barcelona;08015;;activo;particular;contado;Compra por la tienda online;
+Irene Calabuig Puchol;;54123261Y;irene.calabuig@correo.example;627325628;Av. del Port 19;València;46021;;activo;particular;contado;Compra por la tienda online;
+Javier Soriano Gil;;77027442M;javier.soriano@correo.example;654854404;Av. de Blasco Ibáñez 119;Zaragoza;50004;;activo;particular;contado;Compra por la tienda online;
+Ana Belén Torres;;63432959V;ana.belen@correo.example;631279626;Pl. de la Vila 100;Murcia;30001;;activo;particular;contado;Compra por la tienda online;
+Pablo Ferrandis Mira;;39933754G;pablo.ferrandis@correo.example;699240168;C/ Major 63;Alcoi;03801;;activo;particular;contado;Compra por la tienda online;
+Elisa Monfort Ramos;;36969198X;elisa.monfort@correo.example;686263375;C/ de la Pau 117;Castelló de la Plana;12003;;activo;particular;contado;Compra por la tienda online;
+Nerea Agirre Lasa;;11899236W;nerea.agirre@correo.example;685799350;C/ de la Pau 42;Donostia;20004;;activo;particular;contado;Compra por la tienda online;
+Carlos Benet Sanz;;69342345J;carlos.benet@correo.example;636529109;Pl. de la Vila 76;Torrent;46900;;activo;particular;contado;Compra por la tienda online;
+Mireia Climent Boix;;69824722B;mireia.climent@correo.example;617022048;Pl. de la Vila 94;València;46010;;activo;particular;contado;Compra por la tienda online;
+Rubén Cano Muñoz;;72199486W;ruben.cano@correo.example;618883484;C/ de la Pau 50;Granada;18002;;activo;particular;contado;Compra por la tienda online;
+Teresa Albiol Font;;15540265Q;teresa.albiol@correo.example;631328883;Av. del Port 25;Tarragona;43001;;activo;particular;contado;Compra por la tienda online;
+Hugo Martí Esteve;;70578261R;hugo.marti@correo.example;661635131;Av. del Port 7;Manises;46940;;activo;particular;contado;Compra por la tienda online;
+Lorena Vidal Gómez;;43285974C;lorena.vidal@correo.example;627164782;C/ Sant Vicent 70;Madrid;28015;;activo;particular;contado;Compra por la tienda online;
+Cafetería Lluna Nova;Lluna Nova Cafè S.L.;B90615261;andrea@llunanova.example;966501980;C/ de Sueca 40;València;46006;;potencial;restaurante;30 días;Conocida en la Fira de Ceràmica de Manises;Andrea Bosch
+Hotel Faro Blanco;Faro Blanco Hoteles S.L.;B65034084;gonzalo@farohotel.example;963864858;Paseo Marítimo 2;Benicàssim;12560;;potencial;hotel;60 días;Pidió muestras de la colección Salnitre;Gonzalo Prieto

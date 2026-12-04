@@ -1,0 +1,71 @@
+/* Hoja de un informe a medida (RA4 de 0491): la usan informe.html y la vista previa del ERP.
+   Es papel: blanco y tinta oscura también en modo oscuro. El color de la empresa llega en --color-informe. */
+
+.hoja-informe{
+  --tinta:#18181B;--gris-hoja:#5F5F68;--linea-hoja:#E4E4E7;--fondo-grupo:#F7F7F8;
+  color:var(--tinta);background:#fff;font-family:'DM Sans',system-ui,sans-serif;font-size:.86rem;line-height:1.45;
+  display:flex;flex-direction:column;gap:18px;
+}
+.previa-informe .hoja-informe{padding:28px;border:1px solid var(--linea-hoja);border-radius:10px;margin-top:12px}
+.hoja-cabecera{display:flex;align-items:flex-start;gap:20px;padding-bottom:14px;border-bottom:3px solid var(--color-informe)}
+.hoja-logo{max-height:56px;max-width:180px;object-fit:contain}
+.hoja-empresa{font-family:'Playfair Display',serif;font-style:italic;font-size:1.4rem;color:var(--color-informe);max-width:200px}
+.hoja-cabecera h1{font-size:1.45rem;font-weight:600;letter-spacing:-.01em;line-height:1.15;color:var(--tinta)}
+.hoja-cabecera .subtitulo{color:var(--gris-hoja);margin-top:2px}
+.hoja-informe .nota{color:var(--gris-hoja);font-size:.78rem}
+.hoja-intro{display:flex;flex-wrap:wrap;gap:8px 28px;color:var(--gris-hoja)}
+.hoja-intro dl{display:grid;grid-template-columns:auto auto;gap:2px 12px}
+.hoja-intro dt{font-weight:600;color:var(--tinta)}
+.tabla-informe{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.tabla-informe th,.tabla-informe td{padding:6px 8px;text-align:left;border-bottom:1px solid var(--linea-hoja);vertical-align:top}
+.tabla-informe thead th{font-size:.68rem;letter-spacing:1px;text-transform:uppercase;color:var(--gris-hoja);border-bottom:2px solid var(--tinta)}
+.tabla-informe .numero{text-align:right;white-space:nowrap}
+.tabla-informe .linea{color:var(--gris-hoja);width:1%}
+.tabla-informe tr.grupo th{background:var(--fondo-grupo);color:var(--color-informe);font-weight:600;padding-top:10px;border-bottom:1px solid var(--color-informe)}
+.tabla-informe tr.grupo small{color:var(--gris-hoja);font-weight:400}
+.tabla-informe tr.subtotal td,.tabla-informe tr.subtotal th{font-weight:600;border-bottom:2px solid var(--linea-hoja)}
+.tabla-informe tfoot td,.tabla-informe tfoot th{font-weight:700;border-top:2px solid var(--tinta);border-bottom:none;font-size:.92rem}
+.tabla-informe tbody{break-inside:auto}
+.tabla-informe tr{break-inside:avoid}
+.barras-informe{list-style:none;display:grid;gap:5px;padding:0;margin:0}
+.barras-informe li{display:grid;grid-template-columns:minmax(90px,30%) 1fr auto;align-items:center;gap:10px}
+.barras-informe .nombre{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.barras-informe .pista{height:10px;background:var(--fondo-grupo);border-radius:3px;overflow:hidden}
+.barras-informe .relleno{display:block;height:100%;width:var(--ancho);background:var(--color-informe);border-radius:3px;
+  -webkit-print-color-adjust:exact;print-color-adjust:exact}
+.barras-informe .importe{font-variant-numeric:tabular-nums;font-weight:600;text-align:right}
+.hoja-firma{display:grid;grid-template-columns:1fr 1fr;gap:40px;margin-top:28px}
+.hoja-firma span{border-top:1px solid var(--tinta);padding-top:6px;color:var(--gris-hoja);font-size:.78rem}
+.hoja-vacia{padding:24px;text-align:center;color:var(--gris-hoja);border:1px dashed var(--linea-hoja);border-radius:8px}
+.hoja-pie{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;border-top:1px solid var(--linea-hoja);padding-top:8px;color:var(--gris-hoja);font-size:.74rem;margin-top:auto}
+
+/* Texto solo para lectores de pantalla (informe.html no carga general.css) */
+.hoja-informe .oculto{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+
+/* Página informe.html */
+.pagina-informe .papel--horizontal{max-width:1123px}
+.pagina-informe .barra-acciones{max-width:794px}
+.pagina-informe .papel--horizontal ~ .barra-acciones,.pagina-informe:has(.papel--horizontal) .barra-acciones{max-width:1123px}
+.pagina-informe .grupo-acciones{display:flex;gap:8px;flex-wrap:wrap}
+.pagina-informe .papel{padding:40px}
+.formulario-informe{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px;align-items:end;margin-top:18px}
+.formulario-informe .campo{display:flex;flex-direction:column;gap:5px}
+.formulario-informe label{font-weight:500;font-size:.88rem}
+.formulario-informe input{height:38px;border:1px solid #D6D3D1;border-radius:8px;padding:0 10px;font:inherit}
+.formulario-informe input:focus-visible{outline:2px solid #A3154A;outline-offset:2px}
+.formulario-informe .error{color:#B91C1C;font-size:.8rem;min-height:1em}
+.formulario-informe .ayuda{color:#6B6B73;font-size:.78rem}
+.titulo-preguntas{font-size:1.4rem;font-weight:600}
+@media (max-width:640px){
+  .pagina-informe .papel{padding:20px 16px}
+  .hoja-cabecera{flex-direction:column}
+  .tabla-informe{font-size:.78rem}
+  .tabla-informe-envoltorio{overflow-x:auto}
+}
+@media print{
+  body.pagina-informe{background:#fff;padding:0}
+  .pagina-informe .barra-acciones{display:none}
+  .pagina-informe .papel{box-shadow:none;padding:0;max-width:none;border-radius:0}
+  .hoja-informe{font-size:9.5pt}
+  .tabla-informe thead{display:table-header-group}
+}

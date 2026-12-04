@@ -27,52 +27,26 @@ function crud(PDO $pdo, array $config, array $esquema, array $usuario, string $t
 
   $pdo->beginTransaction();
   try {
-    switch ($metodo) {
-      case 'POST':
-        [$datos, $lineas] = validarRegistro($pdo, $modulo, leerCuerpo(), false);
-        [$datos, $lineas] = antesDeGuardar($pdo, $tabla, $datos, $lineas, null);
-        $columnas = array_keys($datos);
-        $huecos = implode(', ', array_fill(0, count($columnas), '?'));
-        $pdo->prepare("INSERT INTO $tabla (" . implode(', ', $columnas) . ") VALUES ($huecos)")
-            ->execute(array_values($datos));
-        $id = (int)$pdo->lastInsertId();
-        guardarLineas($pdo, $modulo, $id, $lineas);
-        $fila = obtener($pdo, $esquema, $tabla, $id);
-        registrar($pdo, 'crear', $tabla, $id, describir($modulo, $fila));
-        $codigo = 201;
-        break;
-
-      case 'PUT':
-        exigirId($id);
-        $anterior = obtener($pdo, $esquema, $tabla, $id);
-        [$datos, $lineas] = validarRegistro($pdo, $modulo, leerCuerpo(), true);
-        [$datos, $lineas] = antesDeGuardar($pdo, $tabla, $datos, $lineas, $anterior);
-        $asignaciones = implode(', ', array_map(fn($c) => "$c = ?", array_keys($datos)));
-        $pdo->prepare("UPDATE $tabla SET $asignaciones WHERE id = ?")
-            ->execute([...array_values($datos), $id]);
-        guardarLineas($pdo, $modulo, $id, $lineas);
-        $fila = obtener($pdo, $esquema, $tabla, $id);
-        registrar($pdo, 'editar', $tabla, $id, describir($modulo, $fila) . cambios($modulo, $anterior, $fila, $datos));
-        $codigo = 200;
-        break;
-
-      case 'DELETE':
-        exigirId($id);
-        $fila = obtener($pdo, $esquema, $tabla, $id);
-        antesDeBorrar($pdo, $tabla, $fila);
-        try {
-          $pdo->prepare("DELETE FROM $tabla WHERE id = ?")->execute([$id]);
-        } catch (PDOException $e) {
-          // Código 23000: violación de integridad (otro registro depende de este).
-          if ($e->getCode() === '23000' || str_contains($e->getMessage(), 'FOREIGN KEY')) {
-            fallar('No se puede borrar: hay otros registros que dependen de ' . articulo($modulo) . " {$modulo['singular']}.", 409);
-          }
-          throw $e;
+    if ($metodo === 'DELETE') {
+      exigirId($id);
+      $fila = obtener($pdo, $esquema, $tabla, $id);
+      antesDeBorrar($pdo, $tabla, $fila);
+      try {
+        $pdo->prepare("DELETE FROM $tabla WHERE id = ?")->execute([$id]);
+      } catch (PDOException $e) {
+        // Código 23000: violación de integridad (otro registro depende de este).
+        if ($e->getCode() === '23000' || str_contains($e->getMessage(), 'FOREIGN KEY')) {
+          fallar('No se puede borrar: hay otros registros que dependen de ' . articulo($modulo) . " {$modulo['singular']}.", 409);
         }
-        registrar($pdo, 'borrar', $tabla, $id, describir($modulo, $fila));
-        $fila = ['id' => $id];
-        $codigo = 200;
-        break;
+        throw $e;
+      }
+      registrar($pdo, 'borrar', $tabla, $id, describir($modulo, $fila));
+      $fila = ['id' => $id];
+      $codigo = 200;
+    } else {
+      if ($metodo === 'PUT') exigirId($id);
+      $fila = guardarRegistro($pdo, $config, $esquema, $tabla, leerCuerpo(), $metodo === 'PUT' ? $id : null);
+      $codigo = $metodo === 'POST' ? 201 : 200;
     }
     $pdo->commit();
   } catch (Throwable $e) {
@@ -88,6 +62,34 @@ function crud(PDO $pdo, array $config, array $esquema, array $usuario, string $t
     throw $e;
   }
   responder($fila, $codigo);
+}
+
+// Alta ($id null) o edición de un registro con todas las reglas: validación, proceso de la empresa, reglas de negocio
+// (precios, stock…), líneas, registro de operaciones y acciones automáticas. Debe llamarse dentro de una transacción.
+// La usan la API y los scripts de terminal (empresa/lluerna/cargar.php): las reglas están en un solo sitio.
+// Si el proceso ha hecho algo por su cuenta (crear un pedido, sumar stock…), la fila lo trae en «_automatico».
+function guardarRegistro(PDO $pdo, array $config, array $esquema, string $tabla, array $entrada, ?int $id = null): array {
+  $modulo = $esquema[$tabla];
+  $anterior = $id !== null ? obtener($pdo, $esquema, $tabla, $id) : null;
+  [$datos, $lineas] = validarRegistro($pdo, $modulo, $entrada, $anterior !== null);
+  $estadoAnterior = comprobarFlujo($modulo, $datos, $anterior);
+  [$datos, $lineas] = antesDeGuardar($pdo, $tabla, $datos, $lineas, $anterior);
+  if ($anterior === null) {
+    $columnas = array_keys($datos);
+    $pdo->prepare("INSERT INTO $tabla (" . implode(', ', $columnas) . ') VALUES (' . implode(', ', array_fill(0, count($columnas), '?')) . ')')
+        ->execute(array_values($datos));
+    $id = (int)$pdo->lastInsertId();
+  } else {
+    $asignaciones = implode(', ', array_map(fn($c) => "$c = ?", array_keys($datos)));
+    $pdo->prepare("UPDATE $tabla SET $asignaciones WHERE id = ?")->execute([...array_values($datos), $id]);
+  }
+  guardarLineas($pdo, $modulo, $id, $lineas);
+  $fila = obtener($pdo, $esquema, $tabla, $id);
+  registrar($pdo, $anterior === null ? 'crear' : 'editar', $tabla, $id,
+    describir($modulo, $fila) . ($anterior === null ? '' : cambios($modulo, $anterior, $fila, $datos)));
+  $automatico = accionesFlujo($pdo, $config, $esquema, $tabla, $id, $estadoAnterior);
+  // Lo que ha hecho el proceso por su cuenta, para contárselo a quien guarda
+  return $automatico ? obtener($pdo, $esquema, $tabla, $id) + ['_automatico' => $automatico] : $fila;
 }
 
 // ---------- Consultas ----------
@@ -280,6 +282,7 @@ function normalizar(array $modulo, array $fila): array {
     if (!isset($fila[$campo])) continue;
     if ($tipo === 'moneda') $fila[$campo] = round((float)$fila[$campo], 2);
     if ($tipo === 'entero' || $tipo === 'relacion') $fila[$campo] = (int)$fila[$campo];
+    if ($tipo === 'casilla') $fila[$campo] = (bool)(int)$fila[$campo];
   }
   return $fila;
 }
@@ -317,11 +320,12 @@ function validarCampos(PDO $pdo, array $campos, array $entrada, bool $editando, 
 
     $valor = $entrada[$campo] ?? null;
     if (is_string($valor)) $valor = trim($valor);
+    if (is_bool($valor)) $valor = (int)$valor;
 
     if ($valor === null || $valor === '') {
       if ($def['tipo'] === 'clave' && $editando) continue; // vacía al editar = no cambiarla
       if (array_key_exists('defecto', $def)) {
-        $limpio[$campo] = $def['defecto'] === 'hoy' ? date('Y-m-d') : $def['defecto'];
+        $limpio[$campo] = $def['defecto'] === 'hoy' ? hoy() : $def['defecto'];
       } elseif (!empty($def['obligatorio'])) {
         $error('Este campo es obligatorio');
       } else {
@@ -408,7 +412,12 @@ function validarCampos(PDO $pdo, array $campos, array $entrada, bool $editando, 
         break;
 
       case 'opcion':
-        if (!in_array($valor, $def['opciones'], true)) $error('Opción no válida');
+        if (!in_array($valor, $def['opciones'], true)) $error('Elige una de las opciones de la lista');
+        break;
+
+      case 'casilla':
+        $valor = valorCasilla($valor);
+        if ($valor === null) $error('Indica sí o no');
         break;
 
       case 'relacion':

@@ -4,6 +4,47 @@ Registro de cambios del proyecto. Parte de **Crimson ERP 0.2** (versión de clas
 
 ---
 
+## [6.1] — 2026-12-04 · Mi cuenta, privacidad y herramientas en las cuentas
+
+* **Mi cuenta:** cambiar la contraseña, **descargar mis datos** (JSON con la cuenta y, en una cuenta de empresa, todo su ERP) y **borrar mi cuenta** con todo lo suyo (contraseña y escribir BORRAR). `api/mi-cuenta.php`, `modulos/mi-clave.js`.
+* **Política de privacidad** (`privacidad.html`), enlazada desde el acceso y desde Mi cuenta.
+* **Recuperar la contraseña por correo**: enlace de un solo uso de una hora; misma respuesta y mismo tiempo exista o no el email; al cambiarla se cierran sesiones y aplicaciones conectadas. SMTP sin librerías y con cifrado obligatorio (`api/correo.php`); se configura con `despliegue/configurar-correo.sh`. Tabla `tokens_correo` y columna `sesiones_desde` (migración 020).
+* **Formularios web y tareas programadas en las cuentas de empresa:** dirección pública con el prefijo de la cuenta y extracciones en una carpeta suya; el cron recorre todas las cuentas. Como mucho 10 de cada por cuenta.
+* Las copias de antes de actualizar ya no las puede leer cualquier usuario del servidor y se guardan las 3 últimas; las extracciones, igual.
+
+## [6.0] — 2026-11-04 · RA4: cada empresa adapta su ERP
+
+* **Personalizar** (Administración): campos propios en cualquier tabla (13 tipos, también «sí o no»), tablas propias con su menú y su formulario, diseño de formularios y listados (orden, secciones, nombres, ayudas, obligatorios, ocultos, valores por defecto, columnas), **procesos** con pasos, datos obligatorios por paso y acciones automáticas (poner fecha, sumar al stock, crear un pedido con precio pactado, avisar) y **vistas** de la base de datos. Todo se exporta e importa como paquete. `api/personalizacion.php`.
+* **Consultas que preguntan** un dato al ejecutarse; «Guardar como vista».
+* **Informes a medida** con el logotipo y el color de la empresa, subtotales, gráfico y periodo preguntado (`informe.html`, Excel y CSV). **Identidad de la empresa** en Ajustes: logotipo, color, IBAN, condiciones de pago y pie de factura.
+* **Paneles de control** que diseña cada empresa con piezas (cifras, recuentos, repartos, informes, consultas, vistas, procedimientos de SBD y listas).
+* **Integración con SBD**: sincronización de las tablas de la empresa (también las propias) y **procedimientos almacenados** en el lenguaje de SBD, con versiones y prueba antes de sustituirlos. Cron nocturno `scripts/sincronizar-sbd.php` y `despliegue/integrar-sbd.sh`.
+* **Tokens y CORS** para otras aplicaciones (serena | iu): se entra con email y contraseña, sin cookies; «Aplicaciones conectadas» en Integraciones.
+* `guardarRegistro()` reúne las reglas de guardado para la API y los scripts. Migración `019` (tablas `personalizaciones`, `paneles`, `informes_medida`, `tokens`, `sincronizaciones`, `procedimientos_versiones`).
+* Empresa ficticia **Lluerna Ceràmica** en `empresa/lluerna/` (hojas, adaptación, procedimientos, análisis y carga de 14 meses de actividad). 27 pruebas nuevas (132 en total). Memoria: [RA4.md](RA4.md).
+
+## [5.5] — 2026-10-31 · Cada cuenta, su propio ERP
+
+* **Datos aislados:** cada cuenta creada desde el acceso trabaja en su propia base de datos (`api/cuentas.php`, `datos/cuentas/`, 50 MB como máximo), con sus datos, sus ajustes y su numeración de facturas. Empieza vacía.
+* **Ya no ven** Rendimiento, Formularios web, Tareas programadas ni las versiones del servidor. Al borrar una cuenta se borran sus datos.
+* **Límite de intentos de contraseña:** 10 fallos por email y origen o 50 por origen frenan 15 minutos. Tabla `intentos_entrada` (migración 018).
+* La copia diaria incluye las cuentas. El sitio publicado añade HSTS.
+
+## [5.4] — 2026-10-31 · Registro libre, sin correo
+
+* **Las cuentas nuevas entran al momento**, sin aprobación, con el rol nuevo **equipo**: pueden hacer todo con los datos y usar las herramientas. Quedan para administración Usuarios, Sistema, Módulos, Ajustes, Acceso API y la consola SQL. Administración puede cambiarles el rol o quitarles el acceso (rol «pendiente»).
+* **Copia diaria** (`scripts/copia-diaria.php`, en cron): una por día de la semana, restaurable desde Sistema.
+* **El Registro se filtra:** fuera de administración solo muestra las operaciones de los datos que ese usuario puede ver. Antes enseñaba también sesiones, usuarios y sistema.
+* **Se quita el correo de la v5.3** (verificación de email y recuperación de contraseña, publicada sin llegar a activarse): tabla `tokens_correo` y columnas `email_verificado` y `sesiones_desde` (migración 017).
+* Límite de 500 usuarios en lugar del de 50 cuentas sin aprobar.
+
+## [5.2] — 2026-10-31 · Acceso para producción
+
+* **Crear cuenta** en la pantalla de acceso: nombre, email y contraseña. La cuenta nace con el rol **pendiente**, sin sesión ni acceso a ningún dato, hasta que administración le cambia el rol en Usuarios. El panel avisa de las que esperan.
+* **Límites contra el abuso:** campo trampa, 5 intentos por hora desde cada origen y 50 cuentas sin aprobar como máximo. Tabla `altas_cuenta` (migración 015).
+* **Sin cuentas de prueba en el acceso:** fuera el bloque «Entorno de demostración» y sus botones, que enseñaban la contraseña.
+* El email ya no distingue mayúsculas al iniciar sesión.
+
 ## [5.1] — 2026-10-19 · RA3: mejoras para los datos reales
 
 ### Meter datos reales

@@ -68,6 +68,11 @@ body{font-family:'DM Sans',system-ui,sans-serif;background:var(--fondo);color:va
   .titulo{text-align:left}
 }
 
+/* v6.0: logotipo y forma de pago de la empresa */
+.logo-empresa{max-height:60px;max-width:200px;object-fit:contain;margin-bottom:14px;display:block}
+.forma-pago{margin-top:28px;font-size:.85rem;line-height:1.6;padding:12px 14px;border-left:3px solid var(--rosa);background:#FAFAF9}
+.forma-pago .iban{font-family:'DM Mono',monospace}
+
 @media print{
   @page{size:A4;margin:16mm}
   body{background:#fff;padding:0}

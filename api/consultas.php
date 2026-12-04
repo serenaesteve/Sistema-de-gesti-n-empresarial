@@ -62,7 +62,13 @@ function construirConsulta(array $esquema, array $usuario, array $def): array {
     $op = (string)($f['operador'] ?? '');
     if (!isset(OPERADORES[$op])) fallar('Operador no válido', 422, ["filtros.$i" => 'Operador no válido']);
     if (in_array($op, ['vacio', 'no_vacio'], true)) { $where[] = "{$c['sql']} " . OPERADORES[$op]; continue; }
-    $valor = trim((string)($f['valor'] ?? ''));
+    // v6.0 (RA4, criterio c): un filtro «preguntar al ejecutar» toma su valor de los parámetros de cada ejecución
+    if (!empty($f['preguntar'])) {
+      $valor = trim((string)(is_scalar($def['parametros'][$i] ?? null) ? $def['parametros'][$i] : ''));
+      if ($valor === '') fallar('Falta un dato para ejecutar la consulta', 422, ["parametros.$i" => 'Escribe ' . mb_strtolower((string)($f['pregunta'] ?? $c['etiqueta']))]);
+    } else {
+      $valor = trim((string)($f['valor'] ?? ''));
+    }
     if ($valor === '') fallar('Falta el valor de un filtro', 422, ["filtros.$i" => 'Escribe un valor']);
     $where[] = "{$c['sql']} " . OPERADORES[$op] . ' ?';
     $valores[] = match ($op) { 'contiene' => "%$valor%", 'empieza' => "$valor%", default => $valor };
@@ -120,6 +126,19 @@ function construirConsulta(array $esquema, array $usuario, array $def): array {
 
   $sql = "SELECT $select$desde" . ($where ? ' WHERE ' . implode(' AND ', $where) : '') . "$grupo$ordenSql LIMIT $limite";
   return [$sql, $valores, $columnas];
+}
+
+// Lo que pregunta una consulta guardada antes de ejecutarse: [{indice, etiqueta, tipo}]
+function preguntasConsulta(array $esquema, array $def): array {
+  if (!isset($esquema[$def['recurso'] ?? ''])) return [];
+  $campos = camposConsulta($esquema, $def['recurso']);
+  $preguntas = [];
+  foreach (array_slice((array)($def['filtros'] ?? []), 0, 10) as $i => $f) {
+    if (empty($f['preguntar'])) continue;
+    $c = $campos[$f['campo'] ?? ''] ?? null;
+    $preguntas[] = ['indice' => $i, 'etiqueta' => (string)($f['pregunta'] ?? ($c['etiqueta'] ?? $f['campo'])), 'tipo' => $c['tipo'] ?? 'texto', 'operador' => $f['operador'] ?? 'igual'];
+  }
+  return $preguntas;
 }
 
 function ejecutarConstructor(PDO $pdo, array $esquema, array $usuario, array $def, bool $explicar = false): array {
@@ -199,7 +218,7 @@ function normalizarFilas(array $columnas, array $filas): array {
 
 // ---------- Consola SQL (solo administración) ----------
 
-const TABLAS_PROTEGIDAS = ['usuarios', 'claves_api', 'sqlite_master', 'sqlite_schema', 'information_schema', 'mysql', 'performance_schema'];
+const TABLAS_PROTEGIDAS = ['usuarios', 'claves_api', 'tokens_correo', 'sqlite_master', 'sqlite_schema', 'information_schema', 'mysql', 'performance_schema'];
 
 function ejecutarSql(array $config, array $esquema, string $sql, ?PDO $registro = null, bool $explicar = false): array {
   $sql = trim($sql);

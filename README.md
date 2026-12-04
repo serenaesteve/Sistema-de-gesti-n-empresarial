@@ -1,6 +1,6 @@
 # serena | blush · ERP-CRM
 
-Mini ERP-CRM hecho para los **RA1, RA2 y RA3 de 0491 · Sistemas de gestión empresarial** (DAM2).
+Mini ERP-CRM hecho para los **RA1 a RA4 de 0491 · Sistemas de gestión empresarial** (DAM2).
 Parte de la estructura de **Crimson**, el proyecto de clase: `api/`, `nucleo/`, `modulos/` y componentes con `data-include`. A partir de ahí añade:
 
 - base de datos real
@@ -16,7 +16,7 @@ Parte de la estructura de **Crimson**, el proyecto de clase: `api/`, `nucleo/`, 
 La interfaz es sobria y mantiene la identidad de [serenaesteve.com](https://serenaesteve.com): logotipo, tipografía DM Sans y acento frambuesa.
 
 - **Autora:** Serena Esteve
-- **Versión:** 5.1, 19/10/2026
+- **Versión:** 6.0, 04/11/2026
 - **Pila:** Ubuntu 24.04 · Apache 2.4 · PHP 8.3 · SQLite o MySQL · HTML + CSS + JavaScript sin librerías
 
 ![Panel](docs/capturas/panel.png)
@@ -32,7 +32,49 @@ La interfaz es sobria y mantiene la identidad de [serenaesteve.com](https://sere
 
 Son las cuentas de la instalación de demostración. En una instalación nueva, el administrador se elige en el asistente; si se marcan los datos de demostración, se crea además el comercial `pablo@blush.test`.
 
+### Crear cuenta
+
+Desde la pantalla de acceso, cualquiera puede crear una cuenta con su nombre, email y contraseña, y entra al momento con el rol **equipo** en **su propio ERP, vacío y privado**.
+
+- **Datos aislados:** cada cuenta trabaja en su propia base de datos SQLite (`api/cuentas.php`, `datos/cuentas/`), de hasta 50 MB. No se filtra por usuario en cada consulta: desde esa conexión, los datos de otras cuentas y los del ERP principal no existen.
+- **Puede:** crear, editar y borrar clientes, pedidos, facturas, productos, proveedores, compras e incidencias, y usar informes, análisis, consultas, importación y exportación. Sus **Ajustes** (empresa, IVA, series) son suyos y salen en sus facturas.
+- **Formularios web y tareas programadas (v6.1):** también en cada cuenta. La dirección pública de un formulario lleva delante un prefijo de 12 cifras de la cuenta (`formulario.html?f=3fa9…-pide-presupuesto`), que no da su id ni su email, y lo que llega entra en su ERP. El cron ejecuta las tareas de cada cuenta en su base de datos y guarda los archivos en una carpeta suya. Como mucho 10 formularios y 10 tareas por cuenta.
+- **No puede:** ver Usuarios, Sistema, Módulos, Acceso API, Rendimiento, la consola SQL ni las versiones del servidor.
+
+En **Administración → Usuarios** se le puede poner el rol **pendiente** para quitarle el acceso, o borrarla: al borrarla se borran sus datos (quedan hasta 7 días en las copias diarias). Desde el ERP, administración no puede ver los datos de una cuenta.
+
+**Protecciones:** el rol y los permisos que lleguen en la petición se ignoran; campo trampa para robots; 20 altas por hora desde cada origen; 500 usuarios como máximo; 10 fallos de contraseña por email y origen o 50 por origen frenan 15 minutos (se guardan huellas, no la IP ni el email).
+
+`scripts/copia-diaria.php` guarda cada noche en `datos/copias/` una copia por día de la semana: `diaria-N.json` del ERP principal, que se restaura desde **Sistema**, y `cuentas-N/` con las bases de datos de las cuentas, que se restauran a mano.
+
+### Mi cuenta y privacidad (v6.1)
+
+Pulsando su nombre en la barra superior, cada persona abre **Mi cuenta**:
+
+- **Contraseña:** la cambia.
+- **Descargar mis datos:** un JSON con su cuenta, sus aplicaciones conectadas y, en una cuenta de empresa, todo su ERP (sin contraseñas ni tablas internas).
+- **Borrar mi cuenta** (solo cuentas de empresa): pide la contraseña y escribir BORRAR. Se borran al momento la cuenta, su base de datos, sus extracciones, sus formularios públicos, sus sesiones y sus aplicaciones conectadas. Si la cuenta está conectada a SBD, la borra administración.
+
+`privacidad.html` explica qué se guarda, para qué, dónde, cuánto tiempo y cómo descargarlo o borrarlo; se enlaza desde el acceso y desde Mi cuenta.
+
+### Recuperar la contraseña (v6.1)
+
+Con el correo configurado (ver [Publicado en Internet](#publicado-en-internet)), el acceso ofrece «¿Has olvidado tu contraseña?»: llega un enlace de un solo uso que dura una hora. Al cambiarla se cierran las sesiones y las aplicaciones conectadas, y llega un aviso.
+
+- La respuesta y el tiempo son iguales exista o no el email: no se puede averiguar quién tiene cuenta.
+- En la base de datos solo está la huella del enlace; entre dos enlaces a una misma cuenta pasan al menos 10 minutos.
+- La dirección del enlace sale de la configuración, no de la petición, para que nadie pueda hacer que apunte a otra web.
+- El correo sale por SMTP con cifrado obligatorio y certificado válido (`api/correo.php`, sin librerías). Si falla, quien lo pide no nota nada y administración ve una incidencia.
+
+Sin `datos/correo.json`, el acceso no ofrece recuperar la contraseña y administración la cambia en Usuarios. El email de las cuentas no se verifica.
+
+> ⚠️ Las bases de datos no están cifradas en el servidor: quien lo administre podría abrirlas. `privacidad.html` lo dice.
+
 Los permisos se comprueban **en el servidor**; el frontend solo oculta lo que no se puede hacer. Cada usuario cambia su contraseña pulsando su nombre en la barra superior.
+
+## Adaptación a cada empresa (RA4)
+
+Desde la v6.0 cada empresa adapta el ERP sin tocar el código: **Personalizar** (campos y tablas propias, formularios, procesos y vistas), consultas que preguntan, **informes a medida** con su logotipo, **paneles de control** propios, **procedimientos almacenados en SBD** e integración con **serena | iu** por token. Lo explica [RA4.md](RA4.md), con la empresa ficticia **Lluerna Ceràmica** (`empresa/lluerna/`).
 
 ## Instalación y configuración (RA2)
 
@@ -307,6 +349,22 @@ La imagen ya trae las extensiones y la configuración de `php.ini` recomendadas.
 
 > ⚠️ Los archivos de Docker no se han podido probar en el equipo de desarrollo, porque el usuario no tiene permiso sobre `docker.sock`. Ver incidencia I-11.
 
+### Publicado en Internet
+
+La versión en línea está en **https://erp.serenaesteve.com** (entorno de explotación, SQLite, con datos de demostración). Las cuentas de la tabla de [Acceso](#acceso) no existen allí: el despliegue crea una sola de administración, con contraseña aleatoria, y quita el comercial de ejemplo.
+
+```bash
+sudo bash despliegue/desplegar.sh           # publica o actualiza; nunca toca datos/
+```
+
+Para que funcione la recuperación de contraseña, con un buzón (por ejemplo, una contraseña de aplicación de Gmail o un buzón del dominio): la contraseña se escribe sin que se vea y se guarda en `datos/correo.json`; si la prueba falla, no se guarda nada.
+
+```bash
+sudo bash despliegue/configurar-correo.sh
+```
+
+Copia en la carpeta del sitio solo lo que necesita la aplicación e instala por terminal antes de abrir la web. Los permisos de `datos/`, `scripts/`, `instalacion/` y `api/` están en `despliegue/erp-ssl.conf`, y las tareas programadas, en `despliegue/erp.cron`.
+
 ### Compatibilidad SQLite / MySQL
 
 El código tiene en cuenta las diferencias entre los dos motores:
@@ -452,6 +510,9 @@ Los listados aceptan también `formato=json`. Las escrituras exigen la cabecera 
 | 33 | **v5.1:** pedidos y compras con líneas, modo actualizar, deshacer, duplicados, CP/IBAN/teléfono, filtros y comparación, IVA y 347, tabla cruzada, Excel, tareas con consultas, avisos, consultas lentas, incidencias, previsión y RFM | Migraciones 011–014 | **123/123** (34 instalación · 54 API · 3 scripts · 32 navegador) |
 | 34 | Prueba de carga 5.1 | `php scripts/carga.php` | Todo por debajo de 300 ms con 20.000 pedidos |
 | 35 | Actualización real de Apache a la 5.1 | Navegador: Actualizar ahora | 5.0 → 5.1, 4 migraciones, copia `datos/copias/erp-20261019-144546-antes-de-actualizar.sqlite`; Sistema: 50 correctas · 9 avisos · 0 errores; el panel avisa de los 7 clientes y 3 proveedores antiguos con NIF inventado |
+| 36 | **v5.2:** crear cuenta desde el acceso, rol «pendiente», sin cuentas de prueba en la pantalla | Migración 015 | **134/134** (36 instalación · 62 API · 3 scripts · 33 navegador) |
+| 37 | **v5.4:** las cuentas nuevas entran al momento con el rol equipo; copia diaria; el Registro se filtra fuera de administración; se quita el correo de la v5.3 | Migración 017 | **135/135** (36 instalación · 62 API · 4 scripts · 33 navegador) |
+| 38 | **v5.5:** cada cuenta en su propia base de datos, límite de intentos de contraseña, sin datos del servidor para las cuentas | Migración 018 · dos cuentas temporales en la web publicada | **142/142** (39 instalación · 66 API · 4 scripts · 33 navegador) |
 | 32 | **Actualización real** de la instalación de Apache a la 5.0 | Navegador: Actualizar ahora | 4.1 → 5.0, 5 migraciones (006–010), copia `datos/copias/erp-20261019-130737-antes-de-actualizar.sqlite`; Sistema: 47 correctas · 9 avisos · 0 errores; `datos/extracciones/` → 403 |
 
 ## Incidencias

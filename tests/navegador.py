@@ -3,13 +3,17 @@
 Las lanza tests/ejecutar.sh contra un servidor con una base de datos temporal.
 Uso directo:  python3 tests/navegador.py http://127.0.0.1:8765/ [carpeta-para-capturas]
 """
+import glob
+import json
 import os
+import re
 import sys
 from playwright.sync_api import sync_playwright, expect
 
 URL = sys.argv[1] if len(sys.argv) > 1 else "http://127.0.0.1:8765/"
 CAPTURAS = sys.argv[2] if len(sys.argv) > 2 else None
 URL_INSTALADOR = os.environ.get("URL_INSTALADOR")  # ERP sin instalar, para probar el asistente
+URL_CORREO = os.environ.get("URL_CORREO")  # ERP con correo, para probar la recuperación de contraseña
 superadas, fallidas, errores_consola = 0, [], []
 
 
@@ -509,14 +513,117 @@ with sync_playwright() as p:
         pc.click("#cuenta")
         pc.fill("#clave-actual", "blush2026")
         pc.fill("#clave-nueva", "otra-clave-9")
-        pc.click("dialog button[type=submit]")
+        pc.click("#form-clave button[type=submit]")
         expect(pc.locator(".aviso")).to_contain_text("Contraseña actualizada")
         pc.click("#cuenta")
         pc.fill("#clave-actual", "otra-clave-9")
         pc.fill("#clave-nueva", "blush2026")
-        pc.click("dialog button[type=submit]")
+        pc.click("#form-clave button[type=submit]")
         expect(pc.locator("dialog[open]")).to_have_count(0)
     prueba("Cambiar la propia contraseña", cambiar_clave)
+
+    def crear_cuenta():
+        nueva = navegador.new_context(viewport={"width": 390, "height": 844}).new_page()
+        nueva.on("pageerror", lambda e: errores_consola.append(str(e)))
+        nueva.goto(URL)
+        nueva.wait_for_selector("#acceso-email")
+        expect(nueva.locator("text=blush2026")).to_have_count(0)
+        expect(nueva.locator(".acceso-demo")).to_have_count(0)
+        nueva.click(".acceso-enlace")
+        expect(nueva.locator("h1")).to_have_text("Crear cuenta")
+        nueva.click(".acceso-formulario button[type=submit]")
+        expect(nueva.locator("#alta-error-clave")).to_contain_text("Mínimo 8")
+        nueva.fill("#alta-nombre", "Inés Navegador")
+        nueva.fill("#alta-email", "ines@empresa.test")
+        nueva.fill("#alta-clave", "clave-de-ines")
+        nueva.click(".acceso-formulario button[type=submit]")
+        expect(nueva.locator("main h1")).to_have_text("Resumen")
+        expect(nueva.locator("#pie-entorno")).to_have_text("")
+        ir(nueva, "clientes")
+        expect(nueva.locator("tbody tr")).to_have_count(0)
+        for ruta in ["pedidos", "facturas", "productos", "proveedores", "compras", "informes", "analisis", "consultas", "intercambio", "incidencias", "registro", "ajustes"]:
+            ir(nueva, ruta)
+            expect(nueva.locator("main h1")).not_to_have_text("Página no encontrada")
+        for ruta in ["usuarios", "sistema", "modulos", "api", "rendimiento"]:
+            expect(nueva.locator(f"nav a[href='#/{ruta}']")).to_have_count(0)
+        for ruta in ["formularios", "tareas"]:
+            expect(nueva.locator(f"nav a[href='#/{ruta}']")).to_have_count(1)
+        nueva.context.close()
+    prueba("Crear una cuenta en el móvil: entra directamente, con su ERP vacío y sin administración", crear_cuenta)
+
+    def mi_cuenta():
+        borrable = navegador.new_context(viewport={"width": 390, "height": 844}, accept_downloads=True).new_page()
+        borrable.on("pageerror", lambda e: errores_consola.append(str(e)))
+        borrable.goto(URL)
+        borrable.click(".acceso-cambio .acceso-enlace")
+        borrable.fill("#alta-nombre", "Bea Borrable")
+        borrable.fill("#alta-email", "bea@empresa.test")
+        borrable.fill("#alta-clave", "clave-de-bea")
+        borrable.click(".acceso-formulario button[type=submit]")
+        expect(borrable.locator("main h1")).to_have_text("Resumen")
+        borrable.click("#cuenta")
+        expect(borrable.locator("dialog[open] h2")).to_have_text("Mi cuenta")
+        with borrable.expect_download() as descarga:
+            borrable.click("text=Descargar mis datos")
+        assert "bea@empresa.test" in open(descarga.value.path(), encoding="utf-8").read()
+        borrable.click("text=Borrar mi cuenta…")
+        borrable.fill("#borrar-clave", "clave-de-bea")
+        borrable.fill("#borrar-confirmacion", "borrar")
+        borrable.click("#form-borrar button[type=submit]")
+        expect(borrable.locator("#error-borrar-confirmacion")).to_contain_text("BORRAR")
+        borrable.fill("#borrar-confirmacion", "BORRAR")
+        borrable.click("#form-borrar button[type=submit]")
+        expect(borrable.locator("h1")).to_have_text("Iniciar sesión")
+        borrable.context.close()
+    prueba("Mi cuenta: descargar mis datos y borrar la cuenta", mi_cuenta)
+
+    if URL_CORREO:
+        print("\nNavegador · recuperar la contraseña por correo")
+        correo = navegador.new_context(viewport={"width": 390, "height": 844}).new_page()
+        correo.on("pageerror", lambda e: errores_consola.append(str(e)))
+
+        def recuperar():
+            correo.goto(URL_CORREO)
+            correo.click(".acceso-cambio .acceso-enlace")
+            correo.fill("#alta-nombre", "Rita Recupera")
+            correo.fill("#alta-email", "rita@empresa.test")
+            correo.fill("#alta-clave", "clave-de-rita")
+            correo.click(".acceso-formulario button[type=submit]")
+            expect(correo.locator("main h1")).to_have_text("Resumen")
+            correo.context.clear_cookies()
+            correo.goto(URL_CORREO)
+            correo.click(".acceso-enlace--pequeno")
+            expect(correo.locator("h1")).to_have_text("Recuperar contraseña")
+            correo.fill("#recuperar-email", "rita@empresa.test")
+            correo.click(".acceso-formulario button[type=submit]")
+            expect(correo.locator("h1")).to_have_text("Revisa tu correo")
+            recibidos = [json.load(open(f)) for f in sorted(glob.glob(f"{os.environ['CARPETA_CORREOS']}/*.json"))]
+            enlace = re.search(r"#/restablecer\?t=[0-9a-f]+", [c["texto"] for c in recibidos if "rita@empresa.test" in c["para"]][-1]).group(0)
+            correo.goto("about:blank")
+            correo.goto(URL_CORREO + enlace)
+            expect(correo.locator("h1")).to_have_text("Elige otra contraseña")
+            expect(correo).not_to_have_url(re.compile(r"t="))
+            correo.fill("#restablecer-clave", "corta")
+            correo.click(".acceso-formulario button[type=submit]")
+            expect(correo.locator("#restablecer-error-clave")).to_contain_text("Mínimo 8")
+            correo.fill("#restablecer-clave", "clave-nueva-de-rita")
+            correo.click(".acceso-formulario button[type=submit]")
+            expect(correo.locator("h1")).to_have_text("Contraseña cambiada")
+            correo.click(".acceso-paso .boton")
+            correo.fill("#acceso-email", "rita@empresa.test")
+            correo.fill("#acceso-clave", "clave-nueva-de-rita")
+            correo.click(".acceso-formulario button[type=submit]")
+            expect(correo.locator("main h1")).to_have_text("Resumen")
+        prueba("Recuperar la contraseña con el enlace del correo y entrar con la nueva", recuperar)
+
+        def enlace_gastado():
+            correo.context.clear_cookies()
+            correo.goto("about:blank")
+            correo.goto(URL_CORREO + "#/restablecer?t=" + "0" * 64)
+            correo.fill("#restablecer-clave", "clave-nueva-de-rita")
+            correo.click(".acceso-formulario button[type=submit]")
+            expect(correo.locator("h1")).to_have_text("Enlace caducado")
+        prueba("Un enlace caducado lo explica", enlace_gastado)
 
     navegador.close()
 

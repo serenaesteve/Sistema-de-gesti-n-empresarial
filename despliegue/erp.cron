@@ -1,0 +1,8 @@
+# serena | blush: extracciones programadas y muestras para la pantalla de Rendimiento.
+# Las tareas que fallan quedan como incidencia en el Registro del ERP.
+*/15 * * * * www-data php /var/www/erp/scripts/tareas.php > /dev/null 2>&1
+* * * * * www-data php /var/www/erp/scripts/monitor.php > /dev/null 2>&1
+# Copia de cada día de la semana, del ERP principal y de cada cuenta
+30 3 * * * www-data php /var/www/erp/scripts/copia-diaria.php > /dev/null 2>&1
+# v6.0: copia de los datos de cada empresa conectada a SBD (donde viven sus procedimientos almacenados)
+15 4 * * * www-data php /var/www/erp/scripts/sincronizar-sbd.php > /dev/null 2>&1

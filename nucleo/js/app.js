@@ -3,7 +3,7 @@
 import { incluir } from "./incluir.js";
 import { api } from "./api.js";
 import { h, icono, vistaError, estadoVacio, aviso } from "./dom.js";
-import { cambiarClave } from "../../modulos/mi-clave.js";
+import { miCuenta } from "../../modulos/mi-clave.js";
 import * as acceso from "../../modulos/acceso.js";
 import * as panel from "../../modulos/panel.js";
 import * as crud from "../../modulos/crud.js";
@@ -21,11 +21,17 @@ import * as rendimiento from "../../modulos/rendimiento.js";
 import * as intercambio from "../../modulos/intercambio.js";
 import * as formularios from "../../modulos/formularios.js";
 import * as tareas from "../../modulos/tareas.js";
+import * as personalizar from "../../modulos/personalizar.js";
+import * as paneles from "../../modulos/paneles.js";
+import * as vistas from "../../modulos/vistas.js";
+import * as disenos from "../../modulos/disenos.js";
+import * as integraciones from "../../modulos/integraciones.js";
 
 // Vistas propias; el resto de módulos del esquema usan la vista genérica crud.
 const especiales = {
   panel, registro, sistema, modulos, ajustes, api: clavesApi,
   informes, analisis, consultas, rendimiento, intercambio, formularios, tareas,   // RA3
+  personalizar, paneles, vistas, disenos, integraciones,                          // RA4 (v6.0)
 };
 // Vistas de detalle: #/clientes/3
 const fichas = { clientes: fichaCliente };
@@ -52,7 +58,8 @@ const sesion = await api("sesion").catch((error) => {
   throw error;
 });
 
-if (!sesion.usuario) {
+// El enlace de un correo se atiende aunque haya una sesión abierta en este navegador
+if (!sesion.usuario || acceso.hayEnlace()) {
   mostrarAcceso();
 } else if (estado.actualizacion) {
   // Actualización pendiente: el administrador la aplica; el resto ve «en mantenimiento»
@@ -74,6 +81,19 @@ async function iniciar() {
   }
   pintarMenu();
   pintarUsuario();
+  // Tabla, campo o formulario adaptado (v6.0): el menú, el esquema y los permisos cambian sin recargar la página
+  document.addEventListener("erp:esquema-cambiado", async () => {
+    try {
+      const [menu, esquema, sesion] = await Promise.all([api("menu"), api("esquema"), api("sesion")]);
+      app.menu = menu;
+      app.esquema = esquema;
+      app.permisos = sesion.permisos;
+      pintarMenu();
+      document.querySelector(`#menu-lista a[data-ruta="${location.hash.replace(/^#\/?/, "").split(/[/?]/)[0] || "panel"}"]`)?.setAttribute("aria-current", "page");
+    } catch (error) {
+      aviso(error.message, "error");
+    }
+  });
   document.addEventListener("erp:sesion-caducada", () => {
     aviso("Tu sesión ha caducado", "error");
     setTimeout(() => location.reload(), 1200);
@@ -85,7 +105,7 @@ async function iniciar() {
 function mostrarAcceso() {
   document.body.classList.add("sin-sesion");
   document.title = "Acceso · Blush ERP";
-  document.getElementById("aplicacion").replaceChildren(acceso.vista());
+  document.getElementById("aplicacion").replaceChildren(acceso.vista({ correo: estado.correo }));
 }
 
 // ---------- Navegación ----------
@@ -159,7 +179,7 @@ function pintarMenu() {
 function pintarUsuario() {
   const { app: aplicacion, entorno } = app.info;
   const usuario = app.usuario;
-  const rol = usuario.rol === "admin" ? "Administración" : "Comercial";
+  const rol = { admin: "Administración", equipo: "Equipo" }[usuario.rol] ?? "Comercial";
   const iniciales = usuario.nombre.split(" ").map((p) => p[0]).slice(0, 2).join("");
 
   document.getElementById("usuario-nombre").textContent = usuario.nombre;
@@ -167,10 +187,10 @@ function pintarUsuario() {
   document.getElementById("usuario-iniciales").textContent = iniciales;
 
   document.getElementById("pie-app").textContent = `${aplicacion.nombre} v${aplicacion.version}`;
-  document.getElementById("pie-entorno").replaceChildren(
+  document.getElementById("pie-entorno").replaceChildren(...(entorno ? [
     h("span", { class: "estado-punto", "aria-hidden": "true" }),
     `${entorno.so} · ${entorno.servidor.replace(/\s*\(.*\)$/, "")} · PHP ${entorno.php} · ${entorno.bd}`,
-  );
+  ] : []));
   document.getElementById("pie-usuario").textContent = `${usuario.nombre} · ${rol}`;
   if (document.body.dataset.entorno) {
     const nombre = { desarrollo: "Desarrollo", pruebas: "Pruebas" }[document.body.dataset.entorno];
@@ -180,7 +200,7 @@ function pintarUsuario() {
   document.getElementById("menu-version").textContent = `ERP-CRM · versión ${aplicacion.version}`;
 
   const cuenta = document.getElementById("cuenta");
-  cuenta.addEventListener("click", () => cambiarClave());
+  cuenta.addEventListener("click", () => miCuenta(app.usuario));
 
   const salir = document.getElementById("salir");
   salir.replaceChildren(icono("salir"));

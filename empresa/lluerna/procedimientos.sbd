@@ -1,0 +1,61 @@
+-- Procedimientos almacenados propios de Lluerna Ceràmica S.L. (empresa ficticia) en SBD, en el lenguaje de SBD.
+-- Se instalan después de los del ERP (integraciones/sbd/procedimientos.sbd). Trabajan sobre la copia que el ERP
+-- sincroniza en SBD, que incluye las tablas y los campos propios de Lluerna (x_coleccion, x_lotes_de_produccion…).
+
+-- ADAPTACIÓN de «reposicion» del ERP. El del ERP compara el stock con lo que se vende en «dias» días, pero en un
+-- taller artesano una pieza tarda en fabricarse (x_plazo_fabricacion) y las que ya están en el torno o en el horno
+-- llegarán al almacén. Esta versión suma el plazo de fabricación a los días, cuenta lo que hay en el taller,
+-- deja fuera los complementos (se compran, no se fabrican) y dice cuántas piezas hay que tornear.
+crear procedimiento reposicion(dias) {
+  buscar productos como pr {
+    unir opcional (buscar pedido_lineas como l { unir pedidos como p en p.id = l.pedido_id donde p.estado != "cancelado" y p.fecha > hace 90 dias agrupar l.producto_id mostrar l.producto_id como producto_id, sumar(l.cantidad) como vendidas }) como v en v.producto_id = pr.id
+    unir opcional (buscar x_lotes_de_produccion como lo { donde lo.fase en ["torneado", "secado", "bizcocho", "esmaltado", "cocción"] agrupar lo.producto_id mostrar lo.producto_id como producto_id, sumar(lo.piezas) como en_taller }) como t en t.producto_id = pr.id
+    donde pr.x_coleccion != "complementos" y pr.stock + si_nulo(t.en_taller, 0) < redondear(si_nulo(v.vendidas, 0) / 90.0 * (:dias + si_nulo(pr.x_plazo_fabricacion, 0)), 0)
+    mostrar pr.nombre como pieza, pr.stock como stock, si_nulo(t.en_taller, 0) como en_el_taller, si_nulo(pr.x_plazo_fabricacion, 0) como plazo_dias, redondear(si_nulo(v.vendidas, 0) / 90.0 * (:dias + si_nulo(pr.x_plazo_fabricacion, 0)), 0) como necesarias, redondear(si_nulo(v.vendidas, 0) / 90.0 * (:dias + si_nulo(pr.x_plazo_fabricacion, 0)), 0) - pr.stock - si_nulo(t.en_taller, 0) como tornear
+    ordenar tornear desc
+  }
+}
+
+-- Ventas y margen por colección: el margen usa el coste de fabricación de cada pieza (x_coste)
+crear procedimiento ventas_por_coleccion(desde, hasta) {
+  buscar pedido_lineas como l {
+    unir pedidos como p en p.id = l.pedido_id
+    unir productos como pr en pr.id = l.producto_id
+    donde p.estado != "cancelado" y p.fecha entre :desde y :hasta
+    agrupar pr.x_coleccion
+    mostrar pr.x_coleccion como coleccion, sumar(l.cantidad) como piezas, sumar(l.cantidad * l.precio) como importe, sumar(l.cantidad * (l.precio - si_nulo(pr.x_coste, 0))) como margen
+    ordenar importe desc
+  }
+}
+
+-- Ventas por canal (restaurantes, hoteles, tiendas…): x_canal es un campo propio de los clientes
+crear procedimiento ventas_por_canal(desde, hasta) {
+  buscar pedidos como p {
+    unir pedido_lineas como l en l.pedido_id = p.id
+    unir clientes como c en c.id = p.cliente_id
+    donde p.estado != "cancelado" y p.fecha entre :desde y :hasta
+    agrupar c.x_canal
+    mostrar c.x_canal como canal, contar(distintos c.id) como clientes, contar(distintos p.id) como pedidos, sumar(l.cantidad * l.precio) como importe
+    ordenar importe desc
+  }
+}
+
+-- Mermas de cada horno: qué parte de las piezas se pierde en los lotes terminados del periodo
+crear procedimiento mermas_por_horno(desde, hasta) {
+  buscar x_lotes_de_produccion como lo {
+    donde lo.fase = "en almacén" y lo.fecha_fin entre :desde y :hasta
+    agrupar lo.horno
+    mostrar lo.horno como horno, contar() como lotes, sumar(lo.piezas) como piezas, sumar(lo.mermas) como perdidas, redondear(sumar(lo.mermas) * 100.0 / sumar(lo.piezas), 1) como porcentaje
+    ordenar porcentaje desc
+  }
+}
+
+-- Encargos pendientes de entregar, con los días que faltan hasta la fecha comprometida
+crear procedimiento encargos_pendientes() {
+  buscar x_encargos como e {
+    unir clientes como c en c.id = e.cliente_id
+    donde e.fase en ["aprobado", "en producción", "listo"]
+    mostrar e.titulo como encargo, c.nombre como cliente, e.fase como fase, e.cantidad como unidades, e.fecha_compromiso como comprometido, dias_entre(hoy(), e.fecha_compromiso) como dias_que_faltan
+    ordenar dias_que_faltan
+  }
+}

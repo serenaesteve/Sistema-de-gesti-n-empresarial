@@ -1,0 +1,55 @@
+-- Procedimientos almacenados del ERP serena | blush en SBD (lenguaje de SBD, no SQL).
+-- Se instalan desde Integraciones → «Instalar los procedimientos del ERP». Trabajan sobre la copia que el ERP
+-- sincroniza en SBD; cada empresa puede adaptarlos desde la misma pantalla (cada versión queda guardada).
+
+-- Cierres de mes: una fila por periodo con lo facturado. Es la única tabla que escriben los procedimientos.
+crear tabla cierres {
+  id        entero clave
+  periodo   texto(20) obligatorio unico
+  facturas  entero
+  base      dinero
+  cuota     dinero
+  total     dinero
+  creado    fechahora = ahora()
+}
+
+-- Cierra un periodo: guarda (o rehace) el resumen de sus facturas y lo devuelve
+crear procedimiento cerrar_mes(desde, hasta, periodo) {
+  borrar de cierres donde periodo = :periodo
+  insertar en cierres (periodo, facturas, base, cuota, total) desde buscar facturas donde fecha entre :desde y :hasta mostrar :periodo, contar(), sumar(base), sumar(cuota), sumar(total)
+  buscar cierres ordenar periodo desc mostrar periodo, facturas, base, cuota, total
+}
+
+-- Ventas (sin IVA) por cliente en un periodo, de más a menos
+crear procedimiento ventas_por_cliente(desde, hasta) {
+  buscar pedidos como p {
+    unir pedido_lineas como l en l.pedido_id = p.id
+    unir clientes como c en c.id = p.cliente_id
+    donde p.estado != "cancelado" y p.fecha entre :desde y :hasta
+    agrupar c.nombre
+    mostrar c.nombre como cliente, contar(distintos p.id) como pedidos, sumar(l.cantidad * l.precio) como importe
+    ordenar importe desc
+  }
+}
+
+-- Qué reponer: productos cuyo stock no cubre lo que se vende en «dias» días (al ritmo de los últimos 90)
+crear procedimiento reposicion(dias) {
+  buscar productos como pr {
+    unir opcional (buscar pedido_lineas como l { unir pedidos como p en p.id = l.pedido_id donde p.estado != "cancelado" y p.fecha > hace 90 dias agrupar l.producto_id mostrar l.producto_id como producto_id, sumar(l.cantidad) como vendidas }) como v en v.producto_id = pr.id
+    donde pr.stock < redondear(si_nulo(v.vendidas, 0) / 90.0 * :dias, 0)
+    mostrar pr.nombre como producto, pr.stock como stock, si_nulo(v.vendidas, 0) como vendidas_90_dias, redondear(si_nulo(v.vendidas, 0) / 90.0 * :dias, 0) como necesarias, redondear(si_nulo(v.vendidas, 0) / 90.0 * :dias, 0) - pr.stock como pedir
+    ordenar pedir desc
+  }
+}
+
+-- Clientes que llevan más de «dias» días sin comprar (para llamarlos)
+crear procedimiento clientes_dormidos(dias) {
+  buscar pedidos como p {
+    unir clientes como c en c.id = p.cliente_id
+    donde p.estado != "cancelado"
+    agrupar c.nombre, c.ciudad
+    teniendo maximo(p.fecha) < hoy() - dias(:dias)
+    mostrar c.nombre como cliente, c.ciudad como ciudad, maximo(p.fecha) como ultimo_pedido, dias_entre(maximo(p.fecha), hoy()) como dias_sin_comprar
+    ordenar dias_sin_comprar desc
+  }
+}

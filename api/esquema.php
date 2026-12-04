@@ -239,11 +239,13 @@ return [
       'clave'  => ['etiqueta' => 'Contraseña', 'tipo' => 'clave', 'obligatorio' => true],
       'rol'    => [
         'etiqueta' => 'Rol', 'tipo' => 'opcion', 'obligatorio' => true, 'defecto' => 'comercial',
-        'opciones' => ['admin', 'comercial'],
-        'colores'  => ['admin' => 'rosa', 'comercial' => 'azul'],
+        'opciones' => ['admin', 'comercial', 'equipo', 'pendiente'],
+        'colores'  => ['admin' => 'rosa', 'comercial' => 'azul', 'equipo' => 'verde', 'pendiente' => 'ambar'],
       ],
       // Permisos por módulo para el rol comercial (v4.1, migración 005). Vacío = los del rol.
       'permisos' => ['etiqueta' => 'Permisos por módulo', 'tipo' => 'permisos'],
+      // Desde cuándo valen sus sesiones: lo cambia la recuperación de contraseña (v6.1, migración 020)
+      'sesiones_desde' => ['etiqueta' => 'Sesiones desde', 'tipo' => 'entero', 'auto' => true, 'oculto' => true],
     ],
     'lista' => ['nombre', 'email', 'rol'],
   ],

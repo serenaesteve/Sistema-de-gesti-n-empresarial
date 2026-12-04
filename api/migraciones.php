@@ -55,7 +55,11 @@ function copiaEnArchivo(PDO $pdo, array $config, array $esquema, string $motivo)
     $ruta = "$base.sqlite";
     $pdo->prepare('VACUUM INTO ?')->execute([$ruta]);
   }
-  @chmod($ruta, 0666);
+  // Lleva las contraseñas cifradas: solo para el servidor web. Se guardan las 3 últimas.
+  @chmod($ruta, 0640);
+  $anteriores = glob(carpetaCopias() . '/erp-*-antes-de-actualizar.*') ?: [];
+  sort($anteriores);
+  array_map('unlink', array_slice($anteriores, 0, max(0, count($anteriores) - 3)));
   return $ruta;
 }
 

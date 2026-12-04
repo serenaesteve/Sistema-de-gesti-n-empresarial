@@ -1,0 +1,923 @@
+{
+  "aplicacion": "serena | blush",
+  "version": "6.0",
+  "fecha": "2026-11-04T10:00:00+01:00",
+  "empresa": "Lluerna Ceràmica S.L. (empresa ficticia)",
+  "personalizaciones": [
+    {
+      "tipo": "campo",
+      "recurso": "clientes",
+      "clave": "x_canal",
+      "definicion": {
+        "etiqueta": "Canal",
+        "tipo": "opcion",
+        "obligatorio": true,
+        "lista": true,
+        "ayuda": "Qué tipo de cliente es: así se separan las ventas por canal en informes y paneles.",
+        "opciones": [
+          "restaurante",
+          "hotel",
+          "tienda",
+          "distribuidor",
+          "particular"
+        ],
+        "colores": {
+          "restaurante": "rosa",
+          "hotel": "azul",
+          "tienda": "verde",
+          "distribuidor": "ambar",
+          "particular": "gris"
+        }
+      }
+    },
+    {
+      "tipo": "campo",
+      "recurso": "clientes",
+      "clave": "x_condiciones_pago",
+      "definicion": {
+        "etiqueta": "Condiciones de pago",
+        "tipo": "opcion",
+        "obligatorio": true,
+        "lista": false,
+        "ayuda": "Las pactadas con el cliente. Los particulares pagan siempre al contado.",
+        "opciones": [
+          "contado",
+          "30 días",
+          "60 días"
+        ],
+        "colores": {
+          "contado": "verde",
+          "30 días": "azul",
+          "60 días": "ambar"
+        },
+        "defecto": "contado"
+      }
+    },
+    {
+      "tipo": "campo",
+      "recurso": "clientes",
+      "clave": "x_contacto",
+      "definicion": {
+        "etiqueta": "Persona de contacto",
+        "tipo": "texto",
+        "obligatorio": false,
+        "lista": false,
+        "ayuda": "Con quién se habla: la jefa de sala, el encargado de compras…"
+      }
+    },
+    {
+      "tipo": "campo",
+      "recurso": "productos",
+      "clave": "x_coleccion",
+      "definicion": {
+        "etiqueta": "Colección",
+        "tipo": "opcion",
+        "obligatorio": true,
+        "lista": true,
+        "ayuda": "La línea de esmaltes a la que pertenece la pieza.",
+        "opciones": [
+          "albufera",
+          "horta",
+          "salnitre",
+          "mediterrània",
+          "complementos"
+        ],
+        "colores": {
+          "albufera": "azul",
+          "horta": "verde",
+          "salnitre": "ambar",
+          "mediterrània": "rosa",
+          "complementos": "gris"
+        }
+      }
+    },
+    {
+      "tipo": "campo",
+      "recurso": "productos",
+      "clave": "x_esmalte",
+      "definicion": {
+        "etiqueta": "Esmalte",
+        "tipo": "texto",
+        "obligatorio": false,
+        "lista": false,
+        "ayuda": "Referencia del esmalte en el taller."
+      }
+    },
+    {
+      "tipo": "campo",
+      "recurso": "productos",
+      "clave": "x_coste",
+      "definicion": {
+        "etiqueta": "Coste de fabricación",
+        "tipo": "moneda",
+        "obligatorio": false,
+        "lista": false,
+        "ayuda": "Barro, esmalte, horno y mano de obra por pieza. Sirve para calcular el margen."
+      }
+    },
+    {
+      "tipo": "campo",
+      "recurso": "productos",
+      "clave": "x_plazo_fabricacion",
+      "definicion": {
+        "etiqueta": "Plazo de fabricación (días)",
+        "tipo": "entero",
+        "obligatorio": false,
+        "lista": false,
+        "ayuda": "Del torno a la estantería. Lo usa el procedimiento de reposición de SBD.",
+        "minimo": 0,
+        "defecto": 12
+      }
+    },
+    {
+      "tipo": "campo",
+      "recurso": "productos",
+      "clave": "x_peso",
+      "definicion": {
+        "etiqueta": "Peso (g)",
+        "tipo": "entero",
+        "obligatorio": false,
+        "lista": false,
+        "ayuda": "Para calcular los portes.",
+        "minimo": 0
+      }
+    },
+    {
+      "tipo": "campo",
+      "recurso": "productos",
+      "clave": "x_lavavajillas",
+      "definicion": {
+        "etiqueta": "Apto para lavavajillas",
+        "tipo": "casilla",
+        "obligatorio": false,
+        "lista": false,
+        "ayuda": null,
+        "defecto": 1
+      }
+    },
+    {
+      "tipo": "campo",
+      "recurso": "pedidos",
+      "clave": "x_canal_venta",
+      "definicion": {
+        "etiqueta": "Canal de venta",
+        "tipo": "opcion",
+        "obligatorio": true,
+        "lista": true,
+        "ayuda": null,
+        "opciones": [
+          "comercial",
+          "tienda online",
+          "feria",
+          "teléfono",
+          "encargo"
+        ],
+        "colores": {
+          "comercial": "azul",
+          "tienda online": "verde",
+          "feria": "ambar",
+          "teléfono": "gris",
+          "encargo": "rosa"
+        },
+        "defecto": "comercial"
+      }
+    },
+    {
+      "tipo": "campo",
+      "recurso": "pedidos",
+      "clave": "x_entrega_prevista",
+      "definicion": {
+        "etiqueta": "Entrega prevista",
+        "tipo": "fecha",
+        "obligatorio": false,
+        "lista": false,
+        "ayuda": "La que se ha dicho al cliente."
+      }
+    },
+    {
+      "tipo": "tabla",
+      "recurso": "x_encargos",
+      "clave": "x_encargos",
+      "definicion": {
+        "titulo": "Encargos",
+        "singular": "encargo",
+        "femenino": false,
+        "icono": "encargo",
+        "grupo": "Mi empresa",
+        "principal": "titulo",
+        "descripcion": "Vajilla hecha a medida: con el logotipo del cliente, un esmalte exclusivo o medidas especiales. Empieza como presupuesto."
+      }
+    },
+    {
+      "tipo": "campo",
+      "recurso": "x_encargos",
+      "clave": "titulo",
+      "definicion": {
+        "etiqueta": "Título",
+        "tipo": "texto",
+        "obligatorio": true,
+        "lista": false,
+        "ayuda": "Para reconocerlo de un vistazo: «Platos con logo · Arrossos Sequiol»."
+      }
+    },
+    {
+      "tipo": "campo",
+      "recurso": "x_encargos",
+      "clave": "cliente_id",
+      "definicion": {
+        "etiqueta": "Cliente",
+        "tipo": "relacion",
+        "obligatorio": true,
+        "lista": false,
+        "ayuda": null,
+        "tabla": "clientes"
+      }
+    },
+    {
+      "tipo": "campo",
+      "recurso": "x_encargos",
+      "clave": "producto_id",
+      "definicion": {
+        "etiqueta": "Pieza de base",
+        "tipo": "relacion",
+        "obligatorio": false,
+        "lista": false,
+        "ayuda": "La pieza del catálogo de la que parte el encargo.",
+        "tabla": "productos"
+      }
+    },
+    {
+      "tipo": "campo",
+      "recurso": "x_encargos",
+      "clave": "cantidad",
+      "definicion": {
+        "etiqueta": "Unidades",
+        "tipo": "entero",
+        "obligatorio": false,
+        "lista": false,
+        "ayuda": null,
+        "minimo": 1
+      }
+    },
+    {
+      "tipo": "campo",
+      "recurso": "x_encargos",
+      "clave": "precio_unitario",
+      "definicion": {
+        "etiqueta": "Precio pactado por unidad",
+        "tipo": "moneda",
+        "obligatorio": false,
+        "lista": false,
+        "ayuda": null
+      }
+    },
+    {
+      "tipo": "campo",
+      "recurso": "x_encargos",
+      "clave": "personalizacion",
+      "definicion": {
+        "etiqueta": "Qué lleva de especial",
+        "tipo": "largo",
+        "obligatorio": false,
+        "lista": false,
+        "ayuda": "Logotipo, esmalte, medidas… Lo lee el taller."
+      }
+    },
+    {
+      "tipo": "campo",
+      "recurso": "x_encargos",
+      "clave": "fase",
+      "definicion": {
+        "etiqueta": "Fase",
+        "tipo": "opcion",
+        "obligatorio": true,
+        "lista": false,
+        "ayuda": null,
+        "opciones": [
+          "presupuesto",
+          "aprobado",
+          "en producción",
+          "listo",
+          "entregado",
+          "cancelado"
+        ],
+        "colores": {
+          "presupuesto": "gris",
+          "aprobado": "azul",
+          "en producción": "ambar",
+          "listo": "rosa",
+          "entregado": "verde",
+          "cancelado": "rojo"
+        }
+      }
+    },
+    {
+      "tipo": "campo",
+      "recurso": "x_encargos",
+      "clave": "fecha_compromiso",
+      "definicion": {
+        "etiqueta": "Fecha comprometida",
+        "tipo": "fecha",
+        "obligatorio": false,
+        "lista": false,
+        "ayuda": "La que se ha prometido al cliente."
+      }
+    },
+    {
+      "tipo": "campo",
+      "recurso": "x_encargos",
+      "clave": "fecha_entrega",
+      "definicion": {
+        "etiqueta": "Entregado el",
+        "tipo": "fecha",
+        "obligatorio": false,
+        "lista": false,
+        "ayuda": null
+      }
+    },
+    {
+      "tipo": "campo",
+      "recurso": "x_encargos",
+      "clave": "urgente",
+      "definicion": {
+        "etiqueta": "Urgente",
+        "tipo": "casilla",
+        "obligatorio": false,
+        "lista": false,
+        "ayuda": null,
+        "defecto": 0
+      }
+    },
+    {
+      "tipo": "campo",
+      "recurso": "x_encargos",
+      "clave": "pedido_id",
+      "definicion": {
+        "etiqueta": "Pedido",
+        "tipo": "relacion",
+        "obligatorio": false,
+        "lista": false,
+        "ayuda": "Se crea solo al entregar el encargo.",
+        "tabla": "pedidos"
+      }
+    },
+    {
+      "tipo": "tabla",
+      "recurso": "x_lotes_de_produccion",
+      "clave": "x_lotes_de_produccion",
+      "definicion": {
+        "titulo": "Lotes de producción",
+        "singular": "lote",
+        "femenino": false,
+        "icono": "horno",
+        "grupo": "Mi empresa",
+        "principal": "codigo",
+        "descripcion": "Cada tanda de piezas que pasa por el torno y el horno. Al llegar al almacén, las piezas buenas suman stock."
+      }
+    },
+    {
+      "tipo": "campo",
+      "recurso": "x_lotes_de_produccion",
+      "clave": "codigo",
+      "definicion": {
+        "etiqueta": "Lote",
+        "tipo": "texto",
+        "obligatorio": true,
+        "lista": false,
+        "ayuda": "L-aaaa-nnn, el que va escrito en la estantería."
+      }
+    },
+    {
+      "tipo": "campo",
+      "recurso": "x_lotes_de_produccion",
+      "clave": "producto_id",
+      "definicion": {
+        "etiqueta": "Pieza",
+        "tipo": "relacion",
+        "obligatorio": true,
+        "lista": false,
+        "ayuda": null,
+        "tabla": "productos"
+      }
+    },
+    {
+      "tipo": "campo",
+      "recurso": "x_lotes_de_produccion",
+      "clave": "piezas",
+      "definicion": {
+        "etiqueta": "Piezas torneadas",
+        "tipo": "entero",
+        "obligatorio": true,
+        "lista": false,
+        "ayuda": null,
+        "minimo": 1
+      }
+    },
+    {
+      "tipo": "campo",
+      "recurso": "x_lotes_de_produccion",
+      "clave": "fase",
+      "definicion": {
+        "etiqueta": "Fase",
+        "tipo": "opcion",
+        "obligatorio": true,
+        "lista": false,
+        "ayuda": null,
+        "opciones": [
+          "torneado",
+          "secado",
+          "bizcocho",
+          "esmaltado",
+          "cocción",
+          "en almacén",
+          "descartado"
+        ],
+        "colores": {
+          "torneado": "gris",
+          "secado": "gris",
+          "bizcocho": "ambar",
+          "esmaltado": "azul",
+          "cocción": "rosa",
+          "en almacén": "verde",
+          "descartado": "rojo"
+        }
+      }
+    },
+    {
+      "tipo": "campo",
+      "recurso": "x_lotes_de_produccion",
+      "clave": "horno",
+      "definicion": {
+        "etiqueta": "Horno",
+        "tipo": "opcion",
+        "obligatorio": false,
+        "lista": false,
+        "ayuda": null,
+        "opciones": [
+          "horno grande",
+          "horno pequeño"
+        ],
+        "colores": {
+          "horno grande": "azul",
+          "horno pequeño": "verde"
+        }
+      }
+    },
+    {
+      "tipo": "campo",
+      "recurso": "x_lotes_de_produccion",
+      "clave": "temperatura",
+      "definicion": {
+        "etiqueta": "Temperatura de cocción (°C)",
+        "tipo": "entero",
+        "obligatorio": false,
+        "lista": false,
+        "ayuda": null,
+        "minimo": 0
+      }
+    },
+    {
+      "tipo": "campo",
+      "recurso": "x_lotes_de_produccion",
+      "clave": "mermas",
+      "definicion": {
+        "etiqueta": "Piezas perdidas",
+        "tipo": "entero",
+        "obligatorio": false,
+        "lista": false,
+        "ayuda": "Rotas, deformadas o con defectos de esmalte.",
+        "minimo": 0
+      }
+    },
+    {
+      "tipo": "campo",
+      "recurso": "x_lotes_de_produccion",
+      "clave": "piezas_buenas",
+      "definicion": {
+        "etiqueta": "Piezas buenas",
+        "tipo": "entero",
+        "obligatorio": false,
+        "lista": false,
+        "ayuda": "Las que entran en el almacén.",
+        "minimo": 0
+      }
+    },
+    {
+      "tipo": "campo",
+      "recurso": "x_lotes_de_produccion",
+      "clave": "encargo_id",
+      "definicion": {
+        "etiqueta": "Encargo",
+        "tipo": "relacion",
+        "obligatorio": false,
+        "lista": false,
+        "ayuda": "Si el lote es para un encargo.",
+        "tabla": "x_encargos"
+      }
+    },
+    {
+      "tipo": "campo",
+      "recurso": "x_lotes_de_produccion",
+      "clave": "fecha_inicio",
+      "definicion": {
+        "etiqueta": "Empezado el",
+        "tipo": "fecha",
+        "obligatorio": false,
+        "lista": false,
+        "ayuda": null,
+        "defecto": "hoy"
+      }
+    },
+    {
+      "tipo": "campo",
+      "recurso": "x_lotes_de_produccion",
+      "clave": "fecha_fin",
+      "definicion": {
+        "etiqueta": "Terminado el",
+        "tipo": "fecha",
+        "obligatorio": false,
+        "lista": false,
+        "ayuda": null
+      }
+    },
+    {
+      "tipo": "formulario",
+      "recurso": "clientes",
+      "clave": "clientes",
+      "definicion": {
+        "etiquetas": {
+          "nombre": "Nombre comercial",
+          "empresa": "Razón social",
+          "notas": "Notas comerciales"
+        },
+        "ayudas": {
+          "nif": "Con su letra o dígito de control: el ERP lo comprueba.",
+          "nombre": "El del rótulo: «Arrossos Sequiol». Si es un particular, su nombre.",
+          "empresa": "La de las facturas. Vacía si es un particular."
+        },
+        "orden": [
+          "nombre",
+          "empresa",
+          "nif",
+          "x_canal",
+          "x_condiciones_pago",
+          "estado"
+        ],
+        "secciones": [
+          {
+            "titulo": "Datos fiscales",
+            "campos": [
+              "direccion",
+              "codigo_postal",
+              "ciudad",
+              "iban"
+            ]
+          },
+          {
+            "titulo": "Contacto",
+            "campos": [
+              "x_contacto",
+              "email",
+              "telefono",
+              "notas"
+            ]
+          }
+        ],
+        "columnas": [
+          "nombre",
+          "x_canal",
+          "x_contacto",
+          "ciudad",
+          "telefono",
+          "estado"
+        ],
+        "descripcion": "Restaurantes, hoteles, tiendas y particulares que compran a Lluerna."
+      }
+    },
+    {
+      "tipo": "formulario",
+      "recurso": "productos",
+      "clave": "productos",
+      "definicion": {
+        "etiquetas": {
+          "nombre": "Pieza",
+          "categoria": "Tipo de pieza"
+        },
+        "orden": [
+          "nombre",
+          "x_coleccion",
+          "categoria",
+          "precio",
+          "stock"
+        ],
+        "secciones": [
+          {
+            "titulo": "Taller",
+            "campos": [
+              "x_esmalte",
+              "x_coste",
+              "x_plazo_fabricacion",
+              "x_peso",
+              "x_lavavajillas"
+            ]
+          }
+        ],
+        "columnas": [
+          "nombre",
+          "x_coleccion",
+          "categoria",
+          "precio",
+          "stock",
+          "x_lavavajillas"
+        ],
+        "obligatorios": [
+          "categoria"
+        ]
+      }
+    },
+    {
+      "tipo": "formulario",
+      "recurso": "x_encargos",
+      "clave": "x_encargos",
+      "definicion": {
+        "orden": [
+          "titulo",
+          "cliente_id",
+          "fase",
+          "urgente"
+        ],
+        "secciones": [
+          {
+            "titulo": "Qué se hace",
+            "campos": [
+              "producto_id",
+              "cantidad",
+              "precio_unitario",
+              "personalizacion"
+            ]
+          },
+          {
+            "titulo": "Plazos",
+            "campos": [
+              "fecha_compromiso",
+              "fecha_entrega"
+            ]
+          }
+        ],
+        "ocultos": [
+          "pedido_id"
+        ],
+        "columnas": [
+          "titulo",
+          "cliente_id",
+          "cantidad",
+          "fase",
+          "fecha_compromiso",
+          "urgente"
+        ]
+      }
+    },
+    {
+      "tipo": "formulario",
+      "recurso": "x_lotes_de_produccion",
+      "clave": "x_lotes_de_produccion",
+      "definicion": {
+        "orden": [
+          "codigo",
+          "producto_id",
+          "piezas",
+          "fase",
+          "encargo_id"
+        ],
+        "secciones": [
+          {
+            "titulo": "Horno",
+            "campos": [
+              "horno",
+              "temperatura"
+            ]
+          },
+          {
+            "titulo": "Resultado",
+            "campos": [
+              "piezas_buenas",
+              "mermas",
+              "fecha_inicio",
+              "fecha_fin"
+            ]
+          }
+        ],
+        "columnas": [
+          "codigo",
+          "producto_id",
+          "piezas",
+          "fase",
+          "horno",
+          "piezas_buenas"
+        ]
+      }
+    },
+    {
+      "tipo": "flujo",
+      "recurso": "pedidos",
+      "clave": "estado",
+      "definicion": {
+        "campo": "estado",
+        "nombre": "Pedido de venta",
+        "inicial": "pendiente",
+        "transiciones": {
+          "pendiente": [
+            "enviado",
+            "cancelado"
+          ],
+          "enviado": [
+            "entregado"
+          ],
+          "entregado": [],
+          "cancelado": []
+        },
+        "requisitos": {},
+        "acciones": {}
+      }
+    },
+    {
+      "tipo": "flujo",
+      "recurso": "x_encargos",
+      "clave": "fase",
+      "definicion": {
+        "campo": "fase",
+        "nombre": "Encargo a medida",
+        "inicial": "presupuesto",
+        "transiciones": {
+          "presupuesto": [
+            "aprobado",
+            "cancelado"
+          ],
+          "aprobado": [
+            "en producción",
+            "cancelado"
+          ],
+          "en producción": [
+            "listo"
+          ],
+          "listo": [
+            "entregado"
+          ],
+          "entregado": [],
+          "cancelado": []
+        },
+        "requisitos": {
+          "aprobado": [
+            "producto_id",
+            "cantidad",
+            "precio_unitario",
+            "fecha_compromiso"
+          ],
+          "entregado": [
+            "fecha_entrega"
+          ]
+        },
+        "acciones": {
+          "entregado": {
+            "tipo": "crear_pedido",
+            "cliente": "cliente_id",
+            "producto": "producto_id",
+            "cantidad": "cantidad",
+            "precio": "precio_unitario",
+            "guardar_en": "pedido_id"
+          }
+        }
+      }
+    },
+    {
+      "tipo": "flujo",
+      "recurso": "x_lotes_de_produccion",
+      "clave": "fase",
+      "definicion": {
+        "campo": "fase",
+        "nombre": "Lote de producción",
+        "inicial": "torneado",
+        "transiciones": {
+          "torneado": [
+            "secado",
+            "descartado"
+          ],
+          "secado": [
+            "bizcocho",
+            "descartado"
+          ],
+          "bizcocho": [
+            "esmaltado",
+            "descartado"
+          ],
+          "esmaltado": [
+            "cocción"
+          ],
+          "cocción": [
+            "en almacén",
+            "descartado"
+          ],
+          "en almacén": [],
+          "descartado": []
+        },
+        "requisitos": {
+          "cocción": [
+            "horno",
+            "temperatura"
+          ],
+          "en almacén": [
+            "piezas_buenas",
+            "mermas"
+          ]
+        },
+        "acciones": {
+          "en almacén": {
+            "tipo": "sumar_stock",
+            "producto": "producto_id",
+            "cantidad": "piezas_buenas"
+          },
+          "descartado": {
+            "tipo": "poner_fecha",
+            "campo": "fecha_fin"
+          }
+        }
+      }
+    },
+    {
+      "tipo": "vista",
+      "recurso": "x_encargos",
+      "clave": "v_encargos_en_curso",
+      "definicion": {
+        "titulo": "Encargos en curso",
+        "descripcion": "Los encargos aprobados que todavía no se han entregado, por fecha comprometida.",
+        "consulta": {
+          "recurso": "x_encargos",
+          "columnas": [
+            "id",
+            "titulo",
+            "cliente",
+            "cantidad",
+            "fase",
+            "fecha_compromiso",
+            "urgente"
+          ],
+          "filtros": [
+            {
+              "campo": "fase",
+              "operador": "distinto",
+              "valor": "presupuesto"
+            },
+            {
+              "campo": "fase",
+              "operador": "distinto",
+              "valor": "entregado"
+            },
+            {
+              "campo": "fase",
+              "operador": "distinto",
+              "valor": "cancelado"
+            }
+          ],
+          "orden": "fecha_compromiso",
+          "dir": "asc"
+        }
+      }
+    },
+    {
+      "tipo": "vista",
+      "recurso": "x_lotes_de_produccion",
+      "clave": "v_mermas_por_horno",
+      "definicion": {
+        "titulo": "Mermas por horno",
+        "descripcion": "Piezas perdidas en cada horno, en todos los lotes terminados.",
+        "consulta": {
+          "recurso": "x_lotes_de_produccion",
+          "agrupar": "horno",
+          "agregacion": "suma",
+          "sobre": "mermas",
+          "filtros": [
+            {
+              "campo": "fase",
+              "operador": "igual",
+              "valor": "en almacén"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "tipo": "vista",
+      "recurso": "clientes",
+      "clave": "v_clientes_por_canal",
+      "definicion": {
+        "titulo": "Clientes por canal",
+        "descripcion": "Cuántos clientes hay de cada tipo.",
+        "consulta": {
+          "recurso": "clientes",
+          "agrupar": "x_canal",
+          "agregacion": "contar"
+        }
+      }
+    }
+  ]
+}

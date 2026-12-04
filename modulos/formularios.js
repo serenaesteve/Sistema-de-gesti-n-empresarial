@@ -7,7 +7,7 @@ import { h, icono, formato, insignia, cabeceraPagina, estadoVacio, aviso, confir
 export async function vista() {
   const { formularios, recursos } = await api("formularios");
   const titulo = (id) => recursos.find((r) => r.id === id)?.titulo ?? id;
-  const enlace = (f) => new URL(`formulario.html?f=${encodeURIComponent(f.slug)}`, location.href).href;
+  const enlace = (f) => new URL(`formulario.html?f=${encodeURIComponent(f.publico ?? f.slug)}`, location.href).href;
   const nuevo = h("button", { class: "boton boton--principal", type: "button", disabled: !recursos.length, onclick: () => editar(recursos) }, icono("crear"), "Nuevo formulario");
 
   const recargar = async () => raiz.replaceWith(await vista());
@@ -21,7 +21,7 @@ export async function vista() {
         h("dl", { class: "modulo-datos" },
           h("dt", {}, "Envíos"), h("dd", {}, formato.numero(f.envios)),
           h("dt", {}, "Creado"), h("dd", {}, formato.fechaHora(f.creado))),
-        h("p", { class: "nota" }, h("a", { href: enlace(f), target: "_blank", rel: "noopener" }, `formulario.html?f=${f.slug}`)),
+        h("p", { class: "nota" }, h("a", { href: enlace(f), target: "_blank", rel: "noopener" }, `formulario.html?f=${f.publico ?? f.slug}`)),
         h("footer", { class: "modulo-pie" },
           h("button", { class: "boton boton--pequeno", type: "button", onclick: () => copiar(f, enlace(f)) }, icono("enlace"), "Copiar código"),
           h("button", { class: "boton boton--pequeno", type: "button", onclick: () => editar(recursos, f) }, icono("editar"), "Editar"),

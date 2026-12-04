@@ -306,6 +306,9 @@ function alertas(PDO $pdo, array $esquema, array $usuario): array {
         'texto' => count($agotan) . (count($agotan) === 1 ? ' producto se agota' : ' productos se agotan') . ' en menos de 15 días al ritmo actual (' . reset($agotan)['nombre'] . ', ' . reset($agotan)['dias'] . ' días).'];
     }
     if ($usuario['rol'] === 'admin') {
+      $porAprobar = (int)$pdo->query("SELECT COUNT(*) FROM usuarios WHERE rol = 'pendiente'")->fetchColumn();
+      if ($porAprobar) $alertas[] = ['tipo' => 'aviso', 'icono' => 'usuarios', 'enlace' => '#/usuarios',
+        'texto' => $porAprobar === 1 ? '1 cuenta sin acceso, pendiente de revisar.' : "$porAprobar cuentas sin acceso, pendientes de revisar."];
       $fallidas = $pdo->query("SELECT t.nombre, e.mensaje FROM tareas t JOIN tarea_ejecuciones e ON e.id = (SELECT MAX(id) FROM tarea_ejecuciones WHERE tarea_id = t.id)
         WHERE t.activa = 1 AND e.estado = 'error'")->fetchAll();
       foreach ($fallidas as $f) $alertas[] = ['tipo' => 'error', 'icono' => 'tareas', 'enlace' => '#/tareas', 'texto' => "La tarea «{$f['nombre']}» falló en su última ejecución: {$f['mensaje']}"];

@@ -66,7 +66,8 @@ prueba('El administrador creado en la instalación puede entrar', function () us
   igual('admin', $admin->datos($admin->entrar($instalacion['admin']['email'], $instalacion['admin']['clave']))['rol']);
 });
 prueba('Solo aparecen los módulos instalados; los demás responden 403', function () use ($admin) {
-  igual(['panel', 'clientes', 'informes', 'analisis', 'consultas', 'rendimiento', 'intercambio', 'formularios', 'tareas', 'usuarios', 'incidencias', 'registro', 'modulos', 'ajustes', 'api', 'sistema'],
+  igual(['panel', 'clientes', 'paneles', 'informes', 'disenos', 'analisis', 'consultas', 'vistas', 'rendimiento', 'intercambio', 'formularios', 'tareas', 'integraciones',
+    'usuarios', 'incidencias', 'personalizar', 'registro', 'modulos', 'ajustes', 'api', 'sistema'],
     array_column($admin->datos($admin->get('menu')), 'id'));
   $json = codigo(403, $admin->get('pedidos'));
   igual(true, str_contains($json['error'], 'no está activo'));
@@ -118,7 +119,7 @@ prueba('El registro anota la instalación y los cambios de configuración', func
   igual(true, in_array('instalar', $acciones, true) && in_array('configurar', $acciones, true));
 });
 
-echo "\nActualización (simulando una base de datos de la v4.0 que pasa a la v5.1)\n";
+echo "\nActualización (simulando una base de datos de la v4.0 que pasa a la v6.1)\n";
 
 $comercial = new Sesion($base);
 prueba('Se prepara una base de datos «antigua»: sin las migraciones de la v4.1 ni de la v5', function () use ($admin, $sqlite, $rutaInstalacion) {
@@ -128,8 +129,10 @@ prueba('Se prepara una base de datos «antigua»: sin las migraciones de la v4.1
   foreach (['idx_pedidos_fecha', 'idx_pedido_lineas_pedido', 'idx_compra_lineas_compra', 'idx_facturas_fecha', 'idx_clientes_estado', 'idx_registro_fecha'] as $i) $pdo->exec("DROP INDEX IF EXISTS $i");
   $pdo->exec('ALTER TABLE clientes DROP COLUMN notas');
   $pdo->exec('ALTER TABLE usuarios DROP COLUMN permisos');
+  $pdo->exec('ALTER TABLE usuarios DROP COLUMN sesiones_desde');
   $pdo->exec('DROP TABLE claves_api');
-  foreach (['consultas', 'formulario_envios', 'formularios', 'tarea_ejecuciones', 'tareas', 'metricas', 'peticiones', 'importaciones', 'incidencias', 'consultas_lentas'] as $t) $pdo->exec("DROP TABLE $t");
+  foreach (['consultas', 'formulario_envios', 'formularios', 'tarea_ejecuciones', 'tareas', 'metricas', 'peticiones', 'importaciones', 'incidencias', 'consultas_lentas', 'altas_cuenta', 'intentos_entrada',
+    'personalizaciones', 'paneles', 'informes_medida', 'tokens', 'sincronizaciones', 'procedimientos_versiones', 'tokens_correo'] as $t) $pdo->exec("DROP TABLE $t");
   foreach (['clientes', 'proveedores'] as $t) foreach (['codigo_postal', 'provincia', 'iban'] as $c) $pdo->exec("ALTER TABLE $t DROP COLUMN $c");
   foreach (['idx_pedido_lineas_producto', 'idx_compra_lineas_producto', 'idx_pedidos_cliente'] as $i) $pdo->exec("DROP INDEX IF EXISTS $i");
   $pdo->exec("DELETE FROM migraciones WHERE id > '002'");
@@ -139,7 +142,7 @@ prueba('Se prepara una base de datos «antigua»: sin las migraciones de la v4.1
 });
 prueba('Con migraciones pendientes, el ERP queda en mantenimiento (503)', function () use ($admin) {
   $estado = $admin->datos($admin->get('estado'));
-  igual([13, '4.0'], [$estado['actualizacion'], $estado['version_instalada']]);
+  igual([18, '4.0'], [$estado['actualizacion'], $estado['version_instalada']]);
   codigo(503, $admin->get('clientes'));
 });
 prueba('Solo un administrador puede actualizar', function () use ($comercial) {
@@ -150,15 +153,16 @@ prueba('La pantalla de actualización lista las migraciones pendientes', functio
   $info = $admin->datos($admin->get('actualizar'));
   igual(['002-indices', '003-clientes-notas', '004-claves-api', '005-permisos-usuarios', '006-consultas-guardadas', '007-formularios-web',
     '008-extracciones-programadas', '009-metricas-rendimiento', '010-indices-analisis', '011-importaciones', '012-datos-espanoles',
-    '013-incidencias', '014-consultas-lentas'], array_column($info['pendientes'], 'id'));
-  igual(['4.0', '5.1'], [$info['instalada'], $info['nueva']]);
+    '013-incidencias', '014-consultas-lentas', '015-altas-cuenta', '017-quitar-correo', '018-intentos-entrada', '019-adaptacion-empresa', '020-mi-cuenta'], array_column($info['pendientes'], 'id'));
+  igual(['4.0', '6.1'], [$info['instalada'], $info['nueva']]);
 });
 prueba('Actualizar hace una copia de seguridad y aplica las migraciones', function () use ($admin, $rutaInstalacion) {
   $resultado = $admin->datos($admin->post('actualizar'));
-  igual(13, count($resultado['aplicadas']));
+  igual(18, count($resultado['aplicadas']));
   igual(true, is_file(dirname($rutaInstalacion) . '/copias/' . $resultado['copia']), 'la copia existe');
   igual(0, $admin->datos($admin->get('estado'))['actualizacion']);
-  igual('5.1', json_decode(file_get_contents($rutaInstalacion), true)['version']);
+  igual('6.1', json_decode(file_get_contents($rutaInstalacion), true)['version']);
+  igual([], $admin->datos($admin->get('paneles'))['paneles'], 'las tablas de la v6.0 existen');
   igual([], $admin->datos($admin->get('consultas'))['guardadas'], 'las tablas de la v5.0 existen');
   igual('Valencia', $admin->datos($admin->post('clientes', ['nombre' => 'Con CP', 'codigo_postal' => '46001']))['provincia'], 'las columnas de la v5.1 existen');
   $cliente = $admin->datos($admin->post('clientes', ['nombre' => 'Cliente con notas', 'notas' => "Prefiere email.\nLlamar los lunes."]));
@@ -230,6 +234,56 @@ prueba('En explotación, la falta de HTTPS pasa de aviso a error', function () u
   igual('aviso', $https());
   $admin->datos($admin->post('ajustes', ['entorno' => 'explotacion'] + $admin->datos($admin->get('ajustes'))));
   igual('error', $https());
+});
+
+echo "\nCrear cuenta: límites contra el abuso\n";
+
+prueba('Muchos fallos de contraseña frenan ese email desde ese origen, sin afectar a otro email', function () use ($base, $sqlite) {
+  $sesion = new Sesion($base);
+  for ($i = 0; $i < 10; $i++) codigo(401, $sesion->entrar('laura@consultora.test', 'mala-clave'));
+  codigo(429, $sesion->entrar('laura@consultora.test', 'laura12345'));
+  codigo(401, $sesion->entrar('otra@consultora.test', 'mala-clave'));
+  (new PDO("sqlite:$sqlite"))->exec('DELETE FROM intentos_entrada');
+  $sesion->datos($sesion->entrar('laura@consultora.test', 'laura12345'));
+});
+prueba('Muchos fallos con emails distintos también frenan ese origen', function () use ($base, $sqlite) {
+  $bd = new PDO("sqlite:$sqlite");
+  $origen = $bd->prepare('INSERT INTO intentos_entrada (origen, huella) VALUES (?, ?)');
+  $sesion = new Sesion($base);
+  codigo(401, $sesion->entrar('una@consultora.test', 'mala-clave'));
+  $ip = $bd->query('SELECT origen FROM intentos_entrada')->fetchColumn();
+  for ($i = 0; $i < 50; $i++) $origen->execute([$ip, "h$i"]);
+  codigo(429, $sesion->entrar('laura@consultora.test', 'laura12345'));
+  $bd->exec('DELETE FROM intentos_entrada');
+});
+prueba('Una cuenta tiene su propio archivo de datos, y al borrarla desaparece', function () use ($base, $admin, $sqlite) {
+  $carpeta = dirname($sqlite) . '/cuentas';
+  $cuenta = new Sesion($base);
+  codigo(201, $cuenta->post('crear-cuenta', ['nombre' => 'Temporal', 'email' => 'temporal@consultora.test', 'clave' => 'clave-temporal']));
+  $cuenta->datos($cuenta->post('clientes', ['nombre' => 'Dato de Temporal']));
+  igual(1, count(glob("$carpeta/*.sqlite")));
+  $cuenta->datos($cuenta->post('formularios', ['titulo' => 'Contacto', 'recurso' => 'clientes', 'campos' => ['nombre']]));
+  $fila = array_values(array_filter($admin->datos($admin->get('usuarios')), fn($u) => $u['email'] === 'temporal@consultora.test'))[0];
+  $admin->datos($admin->delete('usuarios', (int)$fila['id']));
+  igual([], glob("$carpeta/*.sqlite*"));
+  igual([], glob("$carpeta/extracciones/*"));
+  codigo(401, $cuenta->get('clientes'));
+});
+prueba('Con demasiados usuarios no se admiten más', function () use ($base, $sqlite) {
+  $bd = new PDO("sqlite:$sqlite");
+  $alta = $bd->prepare("INSERT INTO usuarios (nombre, email, clave, rol) VALUES ('X', ?, 'x', 'pendiente')");
+  $bd->beginTransaction();
+  for ($i = 0; $i < 500; $i++) $alta->execute(["lleno$i@consultora.test"]);
+  $bd->commit();
+  codigo(429, (new Sesion($base))->post('crear-cuenta', ['nombre' => 'Sobra', 'email' => 'sobra@consultora.test', 'clave' => 'una-clave-larga']));
+  $bd->exec("DELETE FROM usuarios WHERE email LIKE 'lleno%'");
+});
+prueba('Un mismo origen solo puede intentarlo 20 veces por hora, también con emails que ya existen', function () use ($base) {
+  $sesion = new Sesion($base);
+  for ($i = 0; $i < 20; $i++) {
+    $sesion->post('crear-cuenta', ['nombre' => 'Repetida', 'email' => 'repetida@consultora.test', 'clave' => 'una-clave-larga']);
+  }
+  codigo(429, $sesion->post('crear-cuenta', ['nombre' => 'Otra', 'email' => 'otra@consultora.test', 'clave' => 'una-clave-larga']));
 });
 
 echo "\nInforme y reinstalación\n";

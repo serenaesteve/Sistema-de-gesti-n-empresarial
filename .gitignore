@@ -2,5 +2,6 @@
 datos/*.sqlite
 datos/*.sqlite-journal
 datos/instalacion.json
+datos/correo.json
 datos/copias/
 datos/extracciones/

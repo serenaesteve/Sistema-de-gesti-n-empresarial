@@ -7,7 +7,7 @@
 //   Los activos se guardan en la tabla ajustes; desactivar un módulo no borra sus datos.
 // · Perfiles: instalacion/perfiles/<id>.json, conjuntos de módulos para cada tipo de empresa.
 
-const VERSION_APP = '5.1';
+const VERSION_APP = '6.1';
 const ENTORNOS = [
   'desarrollo'  => 'Desarrollo: errores detallados y franja de aviso. Para programar.',
   'pruebas'     => 'Pruebas: datos de prueba y franja de aviso. Para validar antes de publicar.',
@@ -111,6 +111,8 @@ function ajustesPorDefecto(array $config, array $catalogo): array {
     'stock_minimo'        => 15,
     'por_pagina'          => (int)$config['por_pagina'],
     'modulos'             => array_keys($catalogo), // instalaciones antiguas: todo activo
+    // v6.0 (RA4): identidad de la empresa en facturas e informes a medida
+    'marca'               => ['logo' => null, 'color' => '#A3154A', 'pie_factura' => '', 'condiciones' => '', 'iban' => ''],
   ];
 }
 
@@ -173,9 +175,31 @@ function cambiarAjustes(PDO $pdo, array $actuales, array $entrada): array {
   $porPagina = (int)($entrada['por_pagina'] ?? 0);
   if (!in_array($porPagina, [10, 15, 25, 50], true)) $errores['por_pagina'] = 'Elige 10, 15, 25 o 50';
 
+  // Identidad de la empresa (v6.0): si no llega, se queda como estaba
+  $marca = $actuales['marca'];
+  if (is_array($entrada['marca'] ?? null)) {
+    $m = $entrada['marca'];
+    $marca['color'] = preg_match('/^#[0-9a-fA-F]{6}$/', (string)($m['color'] ?? '')) ? strtoupper($m['color']) : '#A3154A';
+    foreach (['pie_factura' => 300, 'condiciones' => 300] as $campo => $maximo) {
+      $marca[$campo] = $texto($m[$campo] ?? '');
+      if (mb_strlen($marca[$campo]) > $maximo) $errores["marca.$campo"] = "Máximo $maximo caracteres";
+    }
+    $marca['iban'] = $texto($m['iban'] ?? '') === '' ? '' : normalizarIban($texto($m['iban']));
+    if ($marca['iban'] !== '' && !ibanValido($marca['iban'])) $errores['marca.iban'] = 'IBAN no válido (revisa los dígitos de control)';
+    if (array_key_exists('logo', $m)) {
+      $logo = $m['logo'];
+      if ($logo === null || $logo === '') $marca['logo'] = null;
+      // Solo imágenes PNG, JPEG o WebP pequeñas, en data URL: el SVG podría llevar código
+      elseif (!is_string($logo) || !preg_match('#^data:image/(png|jpeg|webp);base64,([A-Za-z0-9+/=]+)$#', $logo, $partes)) $errores['marca.logo'] = 'El logotipo tiene que ser una imagen PNG, JPG o WebP';
+      elseif (strlen((string)base64_decode($partes[2], true)) > 150 * 1024) $errores['marca.logo'] = 'El logotipo ocupa más de 150 KB: reduce la imagen';
+      elseif (!@getimagesizefromstring((string)base64_decode($partes[2], true))) $errores['marca.logo'] = 'El archivo no es una imagen válida';
+      else $marca['logo'] = $logo;
+    }
+  }
+
   if ($errores) fallar('Revisa los campos marcados', 422, $errores);
 
-  $nuevos = ['empresa' => $empresa, 'iva' => $iva, 'stock_minimo' => $stock, 'por_pagina' => $porPagina] + $series;
+  $nuevos = ['empresa' => $empresa, 'iva' => $iva, 'stock_minimo' => $stock, 'por_pagina' => $porPagina, 'marca' => $marca] + $series;
   $cambiados = array_keys(array_filter($nuevos, fn($valor, $clave) => $valor != $actuales[$clave], ARRAY_FILTER_USE_BOTH));
 
   $pdo->beginTransaction();

@@ -8,7 +8,7 @@
 return [
   'app' => [
     'nombre'  => 'serena | blush',
-    'version' => '5.1',
+    'version' => '6.1',
   ],
 
   // Datos del emisor que aparecen en las facturas (empresa ficticia de demostración)
@@ -22,6 +22,14 @@ return [
 
   // Se aplica en api.php aunque php.ini no defina date.timezone.
   'zona_horaria' => 'Europe/Madrid',
+
+  // Webs que pueden usar la API desde el navegador con un token (serena | iu). Sin cookies: ver api/auth.php.
+  'origenes' => array_filter(array_map('trim', explode(',', getenv('ERP_ORIGENES')
+    ?: 'https://iu.serenaesteve.com,http://localhost:8000,http://127.0.0.1:8000'))),
+
+  // Integración con SBD (v6.0): qué base de SBD usa cada empresa. El archivo lo escribe despliegue/integrar-sbd.sh
+  // y nunca va al repositorio (lleva la clave). Por defecto, junto a instalacion.json.
+  'integraciones' => getenv('ERP_INTEGRACIONES') ?: null,
 
   // Filas por página en los listados
   'por_pagina' => 15,

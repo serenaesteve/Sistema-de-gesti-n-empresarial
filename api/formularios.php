@@ -8,6 +8,7 @@
 
 const RECURSOS_FORMULARIO = ['clientes', 'proveedores', 'productos'];
 const ENVIOS_POR_HORA = 5;
+const MAX_FORMULARIOS_CUENTA = 10;   // en una cuenta de empresa
 
 function camposFormulario(array $esquema, string $recurso): array {
   return array_filter($esquema[$recurso]['campos'], fn($d) => !in_array($d['tipo'], ['clave', 'permisos', 'relacion'], true) && empty($d['auto']));
@@ -16,6 +17,8 @@ function camposFormulario(array $esquema, string $recurso): array {
 function filaFormulario(array $f): array {
   return [
     'id' => (int)$f['id'], 'titulo' => $f['titulo'], 'slug' => $f['slug'], 'recurso' => $f['recurso'],
+    // Dirección pública: en una cuenta de empresa lleva delante el prefijo de la cuenta
+    'publico' => ($GLOBALS['prefijo_formularios'] ?? '') . $f['slug'],
     'campos' => json_decode($f['campos'], true) ?: [], 'mensaje' => $f['mensaje'], 'activo' => (bool)$f['activo'],
     'envios' => (int)$f['envios'], 'creado' => $f['creado'],
   ];
@@ -71,6 +74,9 @@ function validarFormulario(PDO $pdo, array $esquema, array $entrada, ?int $id): 
 }
 
 function guardarFormulario(PDO $pdo, array $esquema, array $entrada, ?int $id): array {
+  if ($id === null && isset($GLOBALS['prefijo_formularios']) && (int)$pdo->query('SELECT COUNT(*) FROM formularios')->fetchColumn() >= MAX_FORMULARIOS_CUENTA) {
+    fallar('Como mucho ' . MAX_FORMULARIOS_CUENTA . ' formularios por cuenta.', 409);
+  }
   if ($id !== null) {
     $actual = $pdo->prepare('SELECT * FROM formularios WHERE id = ?');
     $actual->execute([$id]);

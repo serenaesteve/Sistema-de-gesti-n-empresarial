@@ -3,8 +3,9 @@
 // Las tablas se crean al instalar (api/instalacion.php); los cambios posteriores de estructura
 // se aplican con migraciones numeradas (migraciones/*.php, api/migraciones.php).
 
-const VERSION_ESQUEMA = 7; // 4: ajustes (v4.0) · 5: claves_api, notas, permisos (v4.1) · 6: consultas, formularios, tareas, métricas (v5.0)
+const VERSION_ESQUEMA = 8; // 4: ajustes (v4.0) · 5: claves_api, notas, permisos (v4.1) · 6: consultas, formularios, tareas, métricas (v5.0)
                             // 7: importaciones, CP/provincia/IBAN, incidencias, consultas lentas (v5.1)
+                            // 8: personalizaciones, paneles, informes a medida, tokens, sincronizaciones con SBD (v6.0)
 
 function conectar(array $config, array $esquema): PDO {
   if ($config['motor'] === 'mysql') {
@@ -94,6 +95,22 @@ function tablas(array $esquema): array {
     'origen'        => ['tipo' => 'texto'],    // huella de la IP, no la IP
     'registro_id'   => ['tipo' => 'entero'],
   ], 'padre' => null];
+  // Intentos de crear cuenta desde el acceso, para limitarlos por origen
+  $tablas['altas_cuenta'] = ['campos' => [
+    'origen' => ['tipo' => 'texto'],    // huella de la IP, no la IP
+  ], 'padre' => null];
+  // Enlaces de un solo uso para recuperar la contraseña (v6.1): solo su huella
+  $tablas['tokens_correo'] = ['campos' => [
+    'usuario_id' => ['tipo' => 'entero', 'obligatorio' => true],
+    'tipo'       => ['tipo' => 'texto', 'obligatorio' => true],
+    'hash'       => ['tipo' => 'texto', 'obligatorio' => true, 'unico' => true],
+    'caduca'     => ['tipo' => 'texto', 'obligatorio' => true],
+  ], 'padre' => null];
+  // Fallos al iniciar sesión, para limitarlos
+  $tablas['intentos_entrada'] = ['campos' => [
+    'origen' => ['tipo' => 'texto'],    // huella de la IP
+    'huella' => ['tipo' => 'texto'],    // huella de la IP y el email
+  ], 'padre' => null];
   $tablas['tareas'] = ['campos' => [
     'nombre'     => ['tipo' => 'texto', 'obligatorio' => true],
     'informe'    => ['tipo' => 'texto', 'obligatorio' => true],
@@ -144,6 +161,50 @@ function tablas(array $esquema): array {
     'codigo'  => ['tipo' => 'entero', 'obligatorio' => true],
     'ms'      => ['tipo' => 'moneda', 'obligatorio' => true],
   ], 'padre' => null];
+  // v6.0 (RA4): lo que adapta cada empresa (api/personalizacion.php), sus paneles de control e informes a medida
+  $tablas['personalizaciones'] = ['campos' => [
+    'tipo'       => ['tipo' => 'texto', 'obligatorio' => true],   // campo | tabla | formulario | flujo | vista
+    'recurso'    => ['tipo' => 'texto', 'obligatorio' => true],
+    'clave'      => ['tipo' => 'texto', 'obligatorio' => true],
+    'definicion' => ['tipo' => 'largo', 'obligatorio' => true],   // JSON
+    'orden'      => ['tipo' => 'entero', 'obligatorio' => true],
+  ], 'padre' => null];
+  $tablas['paneles'] = ['campos' => [
+    'nombre'      => ['tipo' => 'texto', 'obligatorio' => true],
+    'descripcion' => ['tipo' => 'texto'],
+    'widgets'     => ['tipo' => 'largo', 'obligatorio' => true],  // JSON
+    'orden'       => ['tipo' => 'entero', 'obligatorio' => true],
+    'usuario'     => ['tipo' => 'texto'],
+  ], 'padre' => null];
+  $tablas['informes_medida'] = ['campos' => [
+    'nombre'     => ['tipo' => 'texto', 'obligatorio' => true],
+    'definicion' => ['tipo' => 'largo', 'obligatorio' => true],   // JSON
+    'usuario'    => ['tipo' => 'texto'],
+  ], 'padre' => null];
+  // Acceso de otras aplicaciones con la cuenta de una persona (serena | iu): se guarda la huella, no el token
+  $tablas['tokens'] = ['campos' => [
+    'usuario_id' => ['tipo' => 'entero', 'obligatorio' => true],
+    'hash'       => ['tipo' => 'texto', 'obligatorio' => true, 'unico' => true],
+    'aplicacion' => ['tipo' => 'texto', 'obligatorio' => true],
+    'origen'     => ['tipo' => 'texto'],
+    'expira'     => ['tipo' => 'texto', 'obligatorio' => true],
+    'ultimo_uso' => ['tipo' => 'texto'],
+  ], 'padre' => null];
+  // Integración con SBD: cada sincronización y cada versión de los procedimientos almacenados
+  $tablas['sincronizaciones'] = ['campos' => [
+    'estado'  => ['tipo' => 'texto', 'obligatorio' => true],   // ok | error
+    'origen'  => ['tipo' => 'texto'],                          // manual | cron
+    'filas'   => ['tipo' => 'largo'],                          // JSON {tabla: filas}
+    'ms'      => ['tipo' => 'entero'],
+    'mensaje' => ['tipo' => 'texto'],
+    'usuario' => ['tipo' => 'texto'],
+  ], 'padre' => null];
+  $tablas['procedimientos_versiones'] = ['campos' => [
+    'nombre'  => ['tipo' => 'texto', 'obligatorio' => true],
+    'codigo'  => ['tipo' => 'largo', 'obligatorio' => true],
+    'motivo'  => ['tipo' => 'texto'],
+    'usuario' => ['tipo' => 'texto'],
+  ], 'padre' => null];
   // Ajustes de la instalación (empresa, IVA, módulos activos…), guardados como JSON
   $tablas['ajustes'] = ['campos' => [
     'clave' => ['tipo' => 'texto', 'obligatorio' => true, 'unico' => true],
@@ -163,7 +224,7 @@ function tiposSql(PDO $pdo): array {
   return [
     'texto' => 'VARCHAR(255)', 'email' => 'VARCHAR(255)', 'tel' => 'VARCHAR(40)', 'clave' => 'VARCHAR(255)',
     'opcion' => 'VARCHAR(40)', 'moneda' => 'DECIMAL(10,2)', 'entero' => 'INTEGER', 'fecha' => 'DATE', 'relacion' => 'INTEGER',
-    'largo' => 'TEXT', 'permisos' => 'TEXT', 'nif' => 'VARCHAR(20)', 'cp' => 'VARCHAR(5)', 'iban' => 'VARCHAR(34)',
+    'largo' => 'TEXT', 'permisos' => 'TEXT', 'nif' => 'VARCHAR(20)', 'cp' => 'VARCHAR(5)', 'iban' => 'VARCHAR(34)', 'casilla' => 'INTEGER',
   ];
 }
 
@@ -287,6 +348,7 @@ function crearIndice(PDO $pdo, string $nombre, string $tabla, string $columnas):
 
 // Guarda cada operación en la tabla registro (criterio g: documentar las operaciones).
 function registrar(PDO $pdo, string $accion, string $recurso, ?int $id, string $detalle): void {
+  if (!empty($GLOBALS['sin_registro'])) return;   // carga de historial: se anota una sola línea al final
   $usuario = usuarioActual()['nombre'] ?? 'sistema';
   $pdo->prepare('INSERT INTO registro (accion, recurso, registro_id, detalle, usuario) VALUES (?, ?, ?, ?, ?)')
       ->execute([$accion, $recurso, $id, mb_substr($detalle, 0, 255), $usuario]);

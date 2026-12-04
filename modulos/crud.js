@@ -115,6 +115,9 @@ export async function vista({ recurso, modulo, señal, puede, consulta, esquema 
       h("button", { class: `boton-icono ${destacado ? "boton-icono--destacado" : ""}`, type: "button", "aria-label": `${etiqueta} ${nombreDe(fila)}`, title: etiqueta, onclick: accion }, icono(nombreIcono));
 
     if (permite.facturar && fila.estado === "entregado" && !fila.factura) botones.push(boton("factura", "Facturar", () => facturar(fila), true));
+    // Proceso (v6.0): los pasos a los que puede ir este registro desde su estado actual
+    const siguientes = modulo.flujo && permite.editar && !bloqueada ? modulo.flujo.transiciones[fila[modulo.flujo.campo]] ?? [] : [];
+    if (siguientes.length) botones.push(botonAvanzar(fila, siguientes));
     if (permite.rectificar && fila.tipo === "ordinaria" && !fila.rectificada) botones.push(boton("rectificar", "Rectificar", () => rectificar(fila)));
     if (modulo.ver) {
       botones.push(h("a", { class: "boton-icono", href: plantilla(modulo.ver, fila), target: "_blank", rel: "noopener", "aria-label": `Ver ${nombreDe(fila)}`, title: "Ver e imprimir" }, icono("ver")));
@@ -125,6 +128,49 @@ export async function vista({ recurso, modulo, señal, puede, consulta, esquema 
       botones.push(h("span", { class: "candado", title: `Bloqueado: facturado en ${fila[modulo.bloqueo]}`, role: "img", "aria-label": "Bloqueado por factura" }, icono("candado")));
     }
     return h("div", { class: "acciones-fila" }, botones);
+  }
+
+  // Menú «Avanzar» con los pasos siguientes del proceso. Con un solo paso posible, el botón lo dice directamente.
+  function botonAvanzar(fila, siguientes) {
+    const campo = modulo.flujo.campo;
+    if (siguientes.length === 1) {
+      return h("button", { class: "boton boton--pequeno boton-avanzar", type: "button", title: `Pasar a «${siguientes[0]}»`,
+        "aria-label": `Pasar ${nombreDe(fila)} a ${siguientes[0]}`, onclick: () => avanzar(fila, siguientes[0]) }, icono("avanzar"), formato.capital(siguientes[0]));
+    }
+    const menu = h("div", { class: "menu-flotante", popover: "auto", id: `avanzar-${recurso}-${fila.id}`, role: "menu", "aria-label": `Pasos siguientes de ${nombreDe(fila)}` },
+      siguientes.map((destino) => h("button", { type: "button", role: "menuitem", class: `opcion-menu`, onclick: () => { menu.hidePopover(); avanzar(fila, destino); } },
+        insignia(destino, modulo.campos[campo].colores?.[destino]))));
+    const boton = h("button", { class: "boton boton--pequeno boton-avanzar", type: "button", popovertarget: menu.id, "aria-haspopup": "menu",
+      "aria-label": `Avanzar ${nombreDe(fila)}: ${siguientes.join(" o ")}` }, icono("avanzar"), "Avanzar");
+    menu.addEventListener("keydown", (e) => moverEnMenu(e, menu));
+    menu.addEventListener("toggle", (e) => {
+      boton.setAttribute("aria-expanded", String(e.newState === "open"));
+      if (e.newState !== "open") return;
+      colocarJunto(menu, boton);
+      menu.querySelector("button")?.focus();
+    });
+    return h("span", { class: "avanzar" }, boton, menu);
+  }
+
+  async function avanzar(fila, destino) {
+    const cuerpo = cuerpoDesdeFila(fila);
+    cuerpo[modulo.flujo.campo] = destino;
+    try {
+      const r = await api(recurso, { metodo: "PUT", id: fila.id, cuerpo });
+      aviso(`${formato.capital(modulo.singular)} ${genero(modulo, "pasado", "pasada")} a «${destino}»${r._automatico?.mensaje ? `. ${r._automatico.mensaje}` : ""}`);
+      await cargar();
+    } catch (error) {
+      // Faltan datos para este paso: se abre el formulario con el paso elegido y los campos que faltan marcados
+      if (error.estado === 422 && Object.keys(error.errores ?? {}).length) abrirFormulario(fila, null, { [modulo.flujo.campo]: destino }, error);
+      else mostrarError(error);
+    }
+  }
+
+  // Todos los campos del registro tal y como los espera la API (una edición manda el registro completo)
+  function cuerpoDesdeFila(fila) {
+    const cuerpo = Object.fromEntries(Object.entries(modulo.campos).filter(([, d]) => !d.auto && d.tipo !== "clave").map(([c]) => [c, fila[c] ?? ""]));
+    if (modulo.lineas) cuerpo.lineas = fila.lineas.map((l) => Object.fromEntries(Object.keys(modulo.lineas.campos).map((c) => [c, l[c]])));
+    return cuerpo;
   }
 
   function ordenar(clave) {
@@ -139,7 +185,7 @@ export async function vista({ recurso, modulo, señal, puede, consulta, esquema 
 
   // ---------- Alta y edición ----------
 
-  async function abrirFormulario(fila = null, lineasIniciales = null) {
+  async function abrirFormulario(fila = null, lineasIniciales = null, cambios = {}, errorInicial = null) {
     if (!(fila ? permite.editar : permite.crear)) return;
 
     // Opciones de los desplegables: relaciones del registro y de sus líneas
@@ -161,23 +207,51 @@ export async function vista({ recurso, modulo, señal, puede, consulta, esquema 
 
     const errores = {};
     const campos = Object.entries(modulo.campos).filter(([, def]) => !def.auto);
-    const controles = campos.map(([campo, def]) => {
-      const inicial = fila ? fila[campo] : (def.defecto === "hoy" ? hoyIso() : def.defecto);
-      const control = crearControl(campo, def, inicial, opciones[campo], !!fila, esquema);
+    const flujo = modulo.flujo;
+    // Campos ocultos en el formulario (diseño de la empresa): viajan con su valor, pero no se ven
+    const ocultos = {};
+    const porCampo = {};
+    campos.forEach(([campo, def]) => {
+      const inicial = campo in cambios ? cambios[campo] : fila ? fila[campo] : (def.defecto === "hoy" ? hoyIso() : def.defecto);
+      if (def.oculto_formulario) { ocultos[campo] = inicial ?? ""; return; }
+      let control;
+      if (flujo && campo === flujo.campo) {
+        // Proceso: solo el estado actual y los pasos a los que se puede ir desde él
+        const actual = fila ? fila[campo] : flujo.inicial;
+        const permitidas = fila ? [actual, ...(flujo.transiciones[actual] ?? [])] : [flujo.inicial];
+        control = crearControl(campo, { ...def, opciones: def.opciones.filter((o) => permitidas.includes(o)) }, inicial ?? actual, [], !!fila, esquema);
+        if (!fila) control.disabled = true;
+      } else {
+        control = crearControl(campo, def, inicial, opciones[campo], !!fila, esquema);
+      }
       errores[campo] = h("span", { class: "error", id: `error-${campo}` });
-      control.setAttribute("aria-describedby", `error-${campo}`);
+      const ayuda = def.ayuda && h("small", { class: "ayuda", id: `ayuda-${campo}` }, def.ayuda);
+      control.setAttribute("aria-describedby", [ayuda && `ayuda-${campo}`, `error-${campo}`].filter(Boolean).join(" "));
       const obligatorio = def.obligatorio && !(def.tipo === "clave" && fila);
-      return h("div", { class: ["largo", "permisos"].includes(def.tipo) ? "campo campo--ancho" : "campo" },
-        h("label", { for: control.id }, def.etiqueta, obligatorio && h("span", { class: "obligatorio", "aria-hidden": "true" }, " *")),
-        control,
-        errores[campo]);
+      const etiqueta = def.tipo === "casilla"
+        ? h("span", { class: "etiqueta-campo", id: `etiqueta-${campo}` }, def.etiqueta)
+        : h("label", { for: control.id }, def.etiqueta, obligatorio && h("span", { class: "obligatorio", "aria-hidden": "true" }, " *"));
+      if (def.tipo === "casilla") control.querySelector("input").setAttribute("aria-labelledby", `etiqueta-${campo}`);
+      porCampo[campo] = h("div", { class: ["largo", "permisos"].includes(def.tipo) ? "campo campo--ancho" : "campo" }, etiqueta, ayuda, control, errores[campo]);
     });
+    // Secciones del diseño de la empresa: cada una en su grupo con título; lo que no esté en ninguna va al principio
+    const enSecciones = new Set((modulo.secciones ?? []).flatMap((x) => x.campos));
+    const controles = [
+      ...Object.entries(porCampo).filter(([c]) => !enSecciones.has(c)).map(([, el]) => el),
+      ...(modulo.secciones ?? []).map((seccion) => {
+        const hijos = seccion.campos.map((c) => porCampo[c]).filter(Boolean);
+        return hijos.length && h("fieldset", { class: "seccion-formulario campo--ancho" }, h("legend", {}, seccion.titulo), h("div", { class: "seccion-campos" }, hijos));
+      }),
+    ];
+    const pasos = flujo && pasosFlujo(modulo, fila ? (cambios[flujo.campo] ?? fila[flujo.campo]) : flujo.inicial);
 
     const editor = modulo.lineas && editorLineas(modulo.lineas, fila?.lineas ?? lineasIniciales ?? [{}], opciones);
 
     const enviar = h("button", { class: "boton boton--principal", type: "submit" },
       fila ? "Guardar cambios" : `Crear ${modulo.singular}`);
     const formulario = h("form", { class: "formulario", novalidate: true },
+      pasos,
+      modulo.descripcion && !fila && h("p", { class: "nota campo--ancho" }, modulo.descripcion),
       controles,
       editor?.elemento,
       h("div", { class: "modal-pie" },
@@ -196,32 +270,43 @@ export async function vista({ recurso, modulo, señal, puede, consulta, esquema 
       formulario.querySelectorAll("[aria-invalid]").forEach((c) => c.removeAttribute("aria-invalid"));
       enviar.disabled = true;
 
-      const cuerpo = Object.fromEntries(campos.map(([campo]) => [campo, formulario.elements[campo].value]));
+      const cuerpo = Object.fromEntries(campos.map(([campo, def]) => [campo, campo in ocultos ? ocultos[campo]
+        : def.tipo === "casilla" ? formulario.elements[campo].checked
+        : flujo && campo === flujo.campo && !fila ? flujo.inicial
+        : formulario.elements[campo].value]));
       if (editor) cuerpo.lineas = editor.valores();
 
       try {
-        await api(recurso, { metodo: fila ? "PUT" : "POST", id: fila?.id, cuerpo });
+        const guardado = await api(recurso, { metodo: fila ? "PUT" : "POST", id: fila?.id, cuerpo });
         dialogo.close();
-        aviso(`${formato.capital(modulo.singular)} ${fila ? genero(modulo, "actualizado", "actualizada") : genero(modulo, "creado", "creada")}`);
+        aviso(`${formato.capital(modulo.singular)} ${fila ? genero(modulo, "actualizado", "actualizada") : genero(modulo, "creado", "creada")}`
+          + (guardado._automatico?.mensaje ? `. ${guardado._automatico.mensaje}` : ""));
         if (!fila) estado.pagina = 1;
         await cargar();
       } catch (error) {
-        const conError = Object.keys(error.errores ?? {});
-        if (!conError.length) return mostrarError(error);
-        conError.forEach((clave) => {
-          if (clave.startsWith("lineas")) return editor?.mostrarError(clave, error.errores[clave]);
-          if (errores[clave]) errores[clave].textContent = error.errores[clave];
-          formulario.elements[clave]?.setAttribute("aria-invalid", "true");
-        });
-        formulario.querySelector("[aria-invalid]")?.focus();
+        marcarErrores(error);
       } finally {
         enviar.disabled = false;
       }
     });
 
+    // Errores de la API junto a cada campo; el foco va al primero
+    function marcarErrores(error) {
+      const conError = Object.keys(error.errores ?? {});
+      if (!conError.length) return mostrarError(error);
+      conError.forEach((clave) => {
+        if (clave.startsWith("lineas")) return editor?.mostrarError(clave, error.errores[clave]);
+        if (errores[clave]) errores[clave].textContent = error.errores[clave];
+        else if (clave in ocultos) aviso(`${modulo.campos[clave]?.etiqueta ?? clave}: ${error.errores[clave]}`, "error");
+        formulario.elements[clave]?.setAttribute("aria-invalid", "true");
+      });
+      formulario.querySelector("[aria-invalid]")?.focus();
+    }
+
     dialogo.addEventListener("close", () => dialogo.remove());
     document.body.append(dialogo);
     dialogo.showModal();
+    if (errorInicial) marcarErrores(errorInicial);
   }
 
   // ---------- Borrado ----------
@@ -457,7 +542,7 @@ function celda(columna, fila, modulo, recurso) {
   const clases = [columna.alinear, columna.clave === modulo.principal ? "destacado" : ""];
   let contenido;
 
-  if (valor == null || valor === "") {
+  if ((valor == null || valor === "") && columna.tipo !== "casilla") {
     clases.push("vacio");
     contenido = "—";
   } else {
@@ -477,6 +562,9 @@ function celda(columna, fila, modulo, recurso) {
         break;
       case "opcion":
         contenido = insignia(valor, columna.colores?.[valor]);
+        break;
+      case "casilla":
+        contenido = valor ? insignia("Sí", "verde") : h("span", { class: "nota" }, "No");
         break;
       case "fecha":
         contenido = h("time", { datetime: valor }, formato.fecha(valor));
@@ -509,6 +597,12 @@ function crearControl(campo, def, valor, opciones = [], editando = false, esquem
   }
 
   if (def.tipo === "permisos") return controlPermisos(comunes, valor, opciones, esquema);
+
+  // Sí o no (v6.0): una casilla con su texto al lado, que se pulsa entera
+  if (def.tipo === "casilla") {
+    return h("label", { class: "check casilla-campo", id: comunes.id },
+      h("input", { type: "checkbox", name: campo, checked: valor === true || valor === 1 || valor === "1" }), h("span", {}, "Sí"));
+  }
 
   if (def.tipo === "opcion") {
     return h("select", comunes, def.opciones.map((o) =>
@@ -594,4 +688,30 @@ function controlPermisos(comunes, valor, modulos, esquema) {
     tabla,
     h("small", { class: "ayuda" }, "Solo se aplican a usuarios con rol comercial; administración puede hacerlo todo."),
     oculto);
+}
+
+// Pasos del proceso, con el actual marcado (aria-current="step")
+function pasosFlujo(modulo, actual) {
+  const { campo, nombre } = modulo.flujo;
+  const def = modulo.campos[campo];
+  return h("nav", { class: "flujo-pasos campo--ancho", "aria-label": nombre ?? "Proceso" },
+    h("ol", {}, def.opciones.map((o) => h("li", { class: o === actual ? "actual" : "", "aria-current": o === actual ? "step" : null }, h("span", { class: `punto ${def.colores?.[o] ?? ""}`, "aria-hidden": "true" }), formato.capital(o)))));
+}
+
+// Flechas arriba y abajo para moverse por un menú (patrón «menu» de WAI-ARIA)
+export function moverEnMenu(evento, menu) {
+  const opciones = [...menu.querySelectorAll("[role=menuitem]")];
+  const i = opciones.indexOf(document.activeElement);
+  const ir = { ArrowDown: i + 1, ArrowUp: i - 1, Home: 0, End: opciones.length - 1 }[evento.key];
+  if (ir == null) return;
+  evento.preventDefault();
+  opciones[(ir + opciones.length) % opciones.length]?.focus();
+}
+
+// Coloca un menú flotante (popover) debajo de su botón, sin salirse de la pantalla
+export function colocarJunto(menu, boton) {
+  const r = boton.getBoundingClientRect();
+  const ancho = menu.offsetWidth, alto = menu.offsetHeight;
+  menu.style.left = `${Math.max(8, Math.min(r.right - ancho, innerWidth - ancho - 8))}px`;
+  menu.style.top = `${r.bottom + alto + 8 > innerHeight ? Math.max(8, r.top - alto - 4) : r.bottom + 4}px`;
 }

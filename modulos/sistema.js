@@ -16,6 +16,7 @@ export async function vista() {
     api("sistema"),
     comprobarDescarga("datos/erp.sqlite", "la base de datos"),
     comprobarDescarga("datos/instalacion.json", "la configuración de la instalación (incluye la conexión a MySQL)"),
+    comprobarDescarga("datos/correo.json", "la configuración del correo (incluye la contraseña del buzón)"),
   ]);
   const comprobaciones = [...datos.comprobaciones, ...seguridad];
   const resumen = { ok: 0, aviso: 0, error: 0 };

@@ -18,3 +18,9 @@ function responder(mixed $datos, int $codigo = 200): never {
 function fallar(string $mensaje, int $codigo, array $errores = []): never {
   throw new ErrorApi($mensaje, $codigo, $errores);
 }
+
+// Fecha de hoy (aaaa-mm-dd). Los scripts que cargan historial (empresa/lluerna/cargar.php) la cambian para que lo que
+// el ERP fecha solo (valores por defecto, procesos) lleve la fecha de cada operación y no la del día de la carga.
+function hoy(): string {
+  return $GLOBALS['fecha_simulada'] ?? date('Y-m-d');
+}

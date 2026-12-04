@@ -7,7 +7,7 @@
 // · Tabla cruzada (agrupar por dos campos) y «Explicar»: cómo ejecuta la base de datos la consulta.
 
 import { api, urlApi } from "../nucleo/js/api.js";
-import { h, icono, formato, cabeceraPagina, estadoVacio, aviso, confirmar } from "../nucleo/js/dom.js";
+import { h, icono, formato, cabeceraPagina, estadoVacio, aviso, confirmar, campoForm, ventanaFormulario } from "../nucleo/js/dom.js";
 import { tablaResultado } from "../nucleo/js/resultados.js";
 
 const OPERADORES = {
@@ -26,8 +26,9 @@ const EJEMPLOS_SQL = [
 // Se conserva la consulta que se estaba construyendo al cambiar de pantalla
 const borrador = { modo: "constructor", definicion: null, sql: EJEMPLOS_SQL[0][1] };
 
-export async function vista() {
+export async function vista({ puede } = {}) {
   const datos = await api("consultas");
+  const crearVistas = puede?.("editar", "personalizar") ?? false;
   if (!datos.recursos.length) {
     return h("section", { class: "vista" }, cabeceraPagina({ antetitulo: "Análisis", titulo: "Consultas" }),
       h("div", { class: "tarjeta vidrio" }, estadoVacio("consultas", "No hay datos que consultar", "Tu rol no puede ver ningún módulo activo.")));
@@ -55,7 +56,11 @@ export async function vista() {
       h("select", { "aria-label": "Campo", onchange: (e) => { f.campo = e.target.value; } }, opcionesCampo(f.campo)),
       h("select", { "aria-label": "Condición", onchange: (e) => { f.operador = e.target.value; pintarConstructor(); } },
         Object.entries(OPERADORES).map(([v, t]) => h("option", { value: v, selected: v === f.operador }, t))),
-      !["vacio", "no_vacio"].includes(f.operador) && h("input", { "aria-label": "Valor", value: f.valor ?? "", placeholder: "Valor", oninput: (e) => { f.valor = e.target.value; } }),
+      !["vacio", "no_vacio"].includes(f.operador) && h("input", { "aria-label": f.preguntar ? "Valor de prueba" : "Valor", value: f.valor ?? "", placeholder: f.preguntar ? "Valor de prueba" : "Valor", oninput: (e) => { f.valor = e.target.value; } }),
+      // v6.0 (RA4, criterio c): el valor se pregunta cada vez que se ejecuta la consulta guardada
+      !["vacio", "no_vacio"].includes(f.operador) && h("label", { class: "check", title: "Al guardarla, la consulta pedirá este dato cada vez que se ejecute" },
+        h("input", { type: "checkbox", checked: !!f.preguntar, onchange: (e) => { f.preguntar = e.target.checked; if (f.preguntar) f.pregunta ??= campos.find((c) => c.clave === f.campo)?.etiqueta; pintarConstructor(); } }), h("span", {}, "Preguntar")),
+      f.preguntar && h("input", { "aria-label": "Texto de la pregunta", value: f.pregunta ?? "", placeholder: "Qué se pregunta", maxlength: "60", oninput: (e) => { f.pregunta = e.target.value; } }),
       h("button", { class: "boton-icono", type: "button", "aria-label": "Quitar filtro", onclick: () => { def.filtros.splice(i, 1); pintarConstructor(); } }, icono("quitar")))));
 
     const agrupando = def.agrupar !== "";
@@ -123,8 +128,10 @@ export async function vista() {
   // ---------- Ejecutar y mostrar ----------
 
   function parametrosDe(consulta) {
-    if (consulta.guardada) return { guardada: consulta.guardada };
-    return consulta.tipo === "sql" ? { sql: consulta.sql } : { definicion: JSON.stringify(consulta.definicion) };
+    // Filtros que se preguntan: p0, p1… (en una consulta sin guardar, su valor de prueba)
+    const preguntas = consulta.valores ?? Object.fromEntries((consulta.definicion?.filtros ?? []).map((f, i) => [`p${i}`, f.preguntar ? f.valor : null]).filter(([, v]) => v != null));
+    if (consulta.guardada) return { guardada: consulta.guardada, ...preguntas };
+    return consulta.tipo === "sql" ? { sql: consulta.sql } : { definicion: JSON.stringify(consulta.definicion), ...preguntas };
   }
 
   async function ejecutar(consulta, explicar = false) {
@@ -153,7 +160,8 @@ export async function vista() {
         h("a", { class: "boton", download: "", href: urlApi("consultas", { ...p, formato: "xlsx" }) }, icono("descargar"), "Excel"),
         h("a", { class: "boton", download: "", href: urlApi("consultas", { ...p, formato: "csv" }) }, icono("descargar"), "CSV"),
         h("a", { class: "boton", download: "", href: urlApi("consultas", { ...p, formato: "json" }) }, icono("descargar"), "JSON"),
-        !consulta.guardada && h("button", { class: "boton", type: "button", onclick: () => guardar(consulta) }, icono("guardar"), "Guardar consulta")),
+        !consulta.guardada && h("button", { class: "boton", type: "button", onclick: () => guardar(consulta) }, icono("guardar"), "Guardar consulta"),
+        crearVistas && consulta.tipo === "constructor" && !r.cruce && !consulta.guardada && h("button", { class: "boton", type: "button", title: "Guarda la consulta dentro de la base de datos (CREATE VIEW)", onclick: () => guardarVista(consulta) }, icono("vistas"), "Guardar como vista")),
       h("div", { class: "tabla-contenedor" }, tablaResultado(r, { titulo: "Resultado de la consulta" })));
   }
 
@@ -163,10 +171,42 @@ export async function vista() {
     try {
       await api("consultas", { metodo: "POST", cuerpo: { nombre, tipo: consulta.tipo, definicion: consulta.tipo === "sql" ? { sql: consulta.sql } : consulta.definicion } });
       aviso("Consulta guardada");
-      raiz.replaceWith(await vista());
+      raiz.replaceWith(await vista({ puede }));
     } catch (error) {
       aviso(Object.values(error.errores ?? {})[0] ?? error.message, "error");
     }
+  }
+
+  async function guardarVista(consulta) {
+    if (consulta.definicion.filtros?.some((f) => f.preguntar)) {
+      aviso("Una vista no puede preguntar datos: quita «Preguntar» de los filtros", "error");
+      return;
+    }
+    const titulo = h("input", { name: "titulo", maxlength: "60", autocomplete: "off" });
+    const descripcion = h("input", { name: "descripcion", maxlength: "200", autocomplete: "off" });
+    const creada = await ventanaFormulario({
+      titulo: "Guardar como vista",
+      descripcion: "La consulta se guarda dentro de la base de datos como una vista (CREATE VIEW). La podrán usar los informes a medida, los paneles y otros programas.",
+      cuerpo: [campoForm({ etiqueta: "Nombre de la vista", control: titulo, ancho: true }), campoForm({ etiqueta: "Para qué sirve", control: descripcion, ancho: true })],
+      enviar: () => api("personalizar", { metodo: "POST", parametros: { que: "vista" }, cuerpo: { titulo: titulo.value, descripcion: descripcion.value, consulta: consulta.definicion } }),
+    });
+    if (creada) aviso(`Vista ${creada.clave} creada en la base de datos`);
+  }
+
+  // Una consulta guardada con preguntas pide sus datos antes de ejecutarse
+  async function pedirValores(c) {
+    if (!c.preguntas?.length) return {};
+    const controles = c.preguntas.map((p) => h("input", { name: `parametros.${p.indice}`, type: p.tipo === "fecha" ? "date" : p.tipo === "moneda" || p.tipo === "entero" ? "number" : "text", autocomplete: "off" }));
+    let valores = null;
+    await ventanaFormulario({
+      titulo: `Ejecutar «${c.nombre}»`, boton: "Ejecutar",
+      cuerpo: c.preguntas.map((p, i) => campoForm({ etiqueta: p.etiqueta, control: controles[i], error: `parametros.${p.indice}`, ayuda: OPERADORES[p.operador] && `Se buscan los que ${OPERADORES[p.operador]} lo que escribas` })),
+      enviar: async () => {
+        valores = Object.fromEntries(c.preguntas.map((p, i) => [`p${p.indice}`, controles[i].value]));
+        await api("consultas", { parametros: { guardada: c.id, ...valores } });   // comprueba que se puede ejecutar
+      },
+    });
+    return valores;
   }
 
   // ---------- Guardadas ----------
@@ -177,19 +217,21 @@ export async function vista() {
       ? h("ul", { class: "lista" }, datos.guardadas.map((c) => h("li", {},
           h("div", { class: "principal" },
             h("strong", {}, c.nombre),
-            h("small", {}, `${c.tipo === "sql" ? "SQL" : recursos[c.definicion.recurso]?.titulo ?? c.definicion.recurso} · ${c.usuario ?? "—"} · ${formato.fechaHora(c.creado)}`)),
-          h("button", { class: "boton boton--pequeno", type: "button", onclick: () => {
+            h("small", {}, `${c.tipo === "sql" ? "SQL" : recursos[c.definicion.recurso]?.titulo ?? c.definicion.recurso}${c.preguntas?.length ? ` · pregunta ${c.preguntas.map((p) => p.etiqueta.toLowerCase()).join(" y ")}` : ""} · ${c.usuario ?? "—"} · ${formato.fechaHora(c.creado)}`)),
+          h("button", { class: "boton boton--pequeno", type: "button", onclick: async () => {
+            const valores = await pedirValores(c);
+            if (!valores) return;
             if (c.tipo === "sql") { borrador.modo = "sql"; borrador.sql = c.definicion.sql; }
             else { borrador.modo = "constructor"; Object.assign(def, structuredClone(c.definicion)); }
             pintarModos(); pintarEditor();
-            ejecutar({ tipo: c.tipo, guardada: c.id });
-          } }, icono("ejecutar"), "Ejecutar"),
-          h("a", { class: "boton boton--pequeno", download: "", href: urlApi("consultas", { guardada: c.id, formato: "csv" }) }, "CSV"),
+            ejecutar({ tipo: c.tipo, guardada: c.id, valores });
+          } }, icono("ejecutar"), c.preguntas?.length ? "Ejecutar…" : "Ejecutar"),
+          !c.preguntas?.length && h("a", { class: "boton boton--pequeno", download: "", href: urlApi("consultas", { guardada: c.id, formato: "csv" }) }, "CSV"),
           h("button", { class: "boton-icono", type: "button", "aria-label": `Borrar «${c.nombre}»`, onclick: async () => {
             if (!(await confirmar({ titulo: `Borrar «${c.nombre}»`, mensaje: "La consulta guardada se borrará. Los datos no cambian." }))) return;
             await api("consultas", { metodo: "DELETE", id: c.id });
             aviso("Consulta borrada");
-            raiz.replaceWith(await vista());
+            raiz.replaceWith(await vista({ puede }));
           } }, icono("borrar")))))
       : h("p", { class: "nota" }, "Guarda una consulta para repetirla o exportarla cuando quieras."));
 

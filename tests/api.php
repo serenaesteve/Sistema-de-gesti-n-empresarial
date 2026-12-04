@@ -505,6 +505,186 @@ prueba('Análisis: previsión de ventas, clientes por segmentos (RFM) y avisos d
   igual(false, (bool)array_filter(array_column($panel['alertas'], 'enlace'), fn($e) => in_array($e, ['#/tareas', '#/rendimiento'], true)), 'el comercial no ve avisos de administración');
 });
 
+echo "\nMi cuenta, formularios y tareas en las cuentas (v6.1)\n";
+
+$vera = new Sesion($base);
+$tere = new Sesion($base);
+$altaVera = ['nombre' => 'Vera Propia', 'email' => 'vera@empresa.test', 'clave' => 'clave-de-vera'];
+$formVera = [];
+prueba('Sin correo configurado no se ofrece recuperar la contraseña', function () use ($anonima) {
+  igual(false, $anonima->datos($anonima->get('estado'))['correo']);
+  codigo(503, $anonima->post('recuperar-clave', ['email' => 'serena@blush.test']));
+  codigo(410, $anonima->post('restablecer-clave', ['token' => 'inventado', 'clave' => 'una-clave-larga']));
+});
+prueba('Una cuenta crea formularios web con una dirección pública propia que solo llega a su ERP', function () use ($vera, $altaVera, $anonima, $admin, &$formVera) {
+  codigo(201, $vera->post('crear-cuenta', $altaVera));
+  $formVera = $vera->datos($vera->post('formularios', ['titulo' => 'Pide presupuesto', 'recurso' => 'clientes', 'campos' => ['nombre', 'email']]));
+  $formVera = array_values(array_filter($vera->datos($vera->get('formularios'))['formularios'], fn($f) => $f['slug'] === 'pide-presupuesto'))[0];
+  igual(1, preg_match('/^[0-9a-f]{12}-pide-presupuesto$/', $formVera['publico']), $formVera['publico']);
+  igual('Vera Propia', $anonima->datos($anonima->get('formulario-publico', ['f' => $formVera['publico']]))['empresa']);
+  codigo(201, $anonima->post('formulario-publico', ['datos' => ['nombre' => 'Lead de Vera', 'email' => 'lead@vera.test']], ['f' => $formVera['publico']]));
+  igual(['Lead de Vera'], array_column($vera->datos($vera->get('clientes')), 'nombre'));
+  igual(false, str_contains(json_encode($admin->datos($admin->get('clientes')), JSON_UNESCAPED_UNICODE), 'Lead de Vera'), 'no entra en el ERP principal');
+  codigo(404, $anonima->get('formulario-publico', ['f' => '000000000000-pide-presupuesto']));
+  codigo(404, $anonima->get('formulario-publico', ['f' => 'pide-presupuesto']), 'sin el prefijo no es el suyo');
+});
+prueba('Una cuenta programa y ejecuta tareas; otra cuenta no llega a sus archivos', function () use ($tere, $vera) {
+  codigo(201, $tere->post('crear-cuenta', ['nombre' => 'Tere Tareas', 'email' => 'tareas@empresa.test', 'clave' => 'clave-de-tere']));
+  $tarea = $tere->datos($tere->post('tareas', ['nombre' => 'Ventas del mes', 'informe' => 'ventas_periodo', 'periodo' => 'mes_anterior', 'formato' => 'csv', 'frecuencia' => 'mensual']));
+  igual('ok', $tere->datos($tere->post('tareas', null, ['id' => $tarea['id'], 'accion' => 'ejecutar']))['estado']);
+  $ejecucion = $tere->datos($tere->get('tareas'))['ejecuciones'][0]['id'];
+  igual(200, $tere->get('tareas', ['descarga' => $ejecucion])[0]);
+  igual(true, $vera->get('tareas', ['descarga' => $ejecucion])[0] >= 400, 'otra cuenta no la descarga');
+});
+prueba('Descarga sus datos: su cuenta y todo su ERP, sin contraseñas ni tablas internas', function () use ($vera) {
+  [$codigo, $datos] = $vera->get('mi-cuenta');
+  igual(200, $codigo);
+  igual('vera@empresa.test', $datos['cuenta']['email']);
+  igual(false, array_key_exists('clave', $datos['cuenta']));
+  igual(true, in_array('Lead de Vera', array_column($datos['erp']['clientes'], 'nombre'), true));
+  igual([], array_values(array_intersect(array_keys($datos['erp']), ['usuarios', 'tokens', 'tokens_correo', 'peticiones', 'claves_api', 'migraciones'])));
+});
+prueba('Administración descarga los datos de su cuenta, pero no puede borrarla desde aquí', function () use ($admin) {
+  [$codigo, $datos] = $admin->get('mi-cuenta');
+  igual(200, $codigo);
+  igual('serena@blush.test', $datos['cuenta']['email']);
+  igual(false, isset($datos['erp']), 'el ERP principal no es suyo: es de la empresa');
+  codigo(403, $admin->post('mi-cuenta', ['clave' => 'blush2026', 'confirmacion' => 'BORRAR'], ['accion' => 'borrar']));
+});
+prueba('Borrar la cuenta pide la contraseña, escribir BORRAR y la cabecera X-Blush', function () use ($vera, $altaVera) {
+  codigo(422, $vera->post('mi-cuenta', ['clave' => $altaVera['clave'], 'confirmacion' => 'borrar'], ['accion' => 'borrar']));
+  codigo(422, $vera->post('mi-cuenta', ['clave' => 'mala-clave', 'confirmacion' => 'BORRAR'], ['accion' => 'borrar']));
+  codigo(403, $vera->pedir('POST', 'mi-cuenta', ['accion' => 'borrar'], ['clave' => $altaVera['clave'], 'confirmacion' => 'BORRAR'], false));
+  codigo(200, $vera->get('clientes'), 'sigue ahí');
+});
+prueba('Al borrarla desaparecen su cuenta, su ERP, sus formularios públicos y su sesión', function () use ($vera, $altaVera, $base, $anonima, $admin, &$formVera) {
+  $vera->datos($vera->post('mi-cuenta', ['clave' => $altaVera['clave'], 'confirmacion' => 'BORRAR'], ['accion' => 'borrar']));
+  codigo(401, $vera->get('clientes'));
+  codigo(401, (new Sesion($base))->entrar($altaVera['email'], $altaVera['clave']));
+  codigo(404, $anonima->get('formulario-publico', ['f' => $formVera['publico']]));
+  igual(false, in_array('vera@empresa.test', array_column($admin->datos($admin->get('usuarios')), 'email'), true));
+  igual(true, str_contains(json_encode($admin->datos($admin->get('registro')), JSON_UNESCAPED_UNICODE), 'ha borrado su cuenta'));
+  $otraVez = new Sesion($base);
+  codigo(201, $otraVez->post('crear-cuenta', $altaVera));
+  igual([], $otraVez->datos($otraVez->get('clientes')), 'con el mismo email empieza vacía');
+  $otraVez->datos($otraVez->post('mi-cuenta', ['clave' => $altaVera['clave'], 'confirmacion' => 'BORRAR'], ['accion' => 'borrar']));
+});
+
+echo "\nCrear cuenta desde el acceso\n";
+
+$alta = ['nombre' => 'Nora Propia', 'email' => 'Nora@Empresa.test', 'clave' => 'clave-de-nora'];
+$nora = new Sesion($base);
+$bruno = new Sesion($base);
+prueba('Los datos del alta se validan', function () use ($anonima) {
+  [$codigo, $json] = $anonima->post('crear-cuenta', ['nombre' => '', 'email' => 'no-es-email', 'clave' => 'corta']);
+  igual(422, $codigo);
+  igual(['clave', 'email', 'nombre'], (function ($e) { sort($e); return $e; })(array_keys($json['errores'])));
+  codigo(422, $anonima->post('crear-cuenta', ['nombre' => 'X', 'email' => 'x@empresa.test', 'clave' => ' con espacios ']));
+  codigo(422, $anonima->post('crear-cuenta', ['nombre' => ['a'], 'email' => ['b'], 'clave' => ['c']]));
+});
+prueba('Sin la cabecera X-Blush no se puede crear una cuenta (CSRF)', function () use ($anonima, $alta) {
+  codigo(403, $anonima->pedir('POST', 'crear-cuenta', [], $alta, false));
+});
+prueba('Al crearla entra directamente, con su ERP vacío, aunque pida ser administración', function () use ($nora, $bruno, $alta) {
+  codigo(201, $nora->post('crear-cuenta', $alta + ['rol' => 'admin', 'permisos' => ['crm' => ['ver']], 'id' => 1]));
+  codigo(201, $bruno->post('crear-cuenta', ['nombre' => 'Bruno Propio', 'email' => 'bruno@empresa.test', 'clave' => 'clave-de-bruno']));
+  $sesion = $nora->datos($nora->get('sesion'));
+  igual('equipo', $sesion['usuario']['rol']);
+  igual('nora@empresa.test', $sesion['usuario']['email']);
+  igual([], $nora->datos($nora->get('clientes')), 'los datos de ejemplo del ERP principal no se ven');
+  igual('Nora Propia', $nora->datos($nora->get('info'))['empresa']['nombre']);
+});
+$deNora = [];
+prueba('Puede hacer de todo con sus datos: clientes, productos, pedidos y facturas', function () use ($nora, &$deNora) {
+  $deNora['cliente'] = $nora->datos($nora->post('clientes', ['nombre' => 'Secreto de Nora', 'email' => 'secreto@nora.test']));
+  igual('Cambiado de Nora', $nora->datos($nora->put('clientes', (int)$deNora['cliente']['id'], ['nombre' => 'Cambiado de Nora', 'email' => 'secreto@nora.test']))['nombre']);
+  $deNora['producto'] = $nora->datos($nora->post('productos', ['nombre' => 'Producto secreto', 'precio' => 100, 'stock' => 50]));
+  $deNora['pedido'] = $nora->datos($nora->post('pedidos', ['cliente_id' => $deNora['cliente']['id'], 'estado' => 'entregado', 'lineas' => [['producto_id' => $deNora['producto']['id'], 'cantidad' => 2]]]));
+  $deNora['factura'] = $nora->datos($nora->post('facturar', null, ['id' => $deNora['pedido']['id']]));
+  igual(true, str_ends_with($deNora['factura']['numero'], '-0001'), 'su numeración empieza en la 1: ' . $deNora['factura']['numero']);
+  $proveedor = $nora->datos($nora->post('proveedores', ['nombre' => 'Proveedor de Nora']));
+  $nora->datos($nora->delete('proveedores', (int)$proveedor['id']));
+  foreach (['pedidos', 'facturas', 'productos', 'compras', 'panel', 'informes', 'analisis', 'consultas', 'intercambio', 'incidencias', 'registro', 'ajustes'] as $recurso) codigo(200, $nora->get($recurso));
+});
+prueba('Otra cuenta no ve nada de ella por ningún camino', function () use ($bruno, &$deNora) {
+  foreach (['clientes', 'productos', 'pedidos', 'facturas'] as $recurso) igual([], $bruno->datos($bruno->get($recurso)), $recurso);
+  $vistas = [['panel', []], ['registro', []], ['analisis', []], ['informes', ['informe' => 'libro_facturas', 'desde' => '2000-01-01', 'hasta' => '2099-12-31']],
+    ['informes', ['informe' => 'ventas_cliente', 'desde' => '2000-01-01', 'hasta' => '2099-12-31']], ['clientes', ['q' => 'Secreto']], ['clientes', ['buscar' => 'Secreto']], ['info', []], ['consultas', []]];
+  foreach ($vistas as [$recurso, $parametros]) {
+    $texto = json_encode($bruno->datos($bruno->get($recurso, $parametros)), JSON_UNESCAPED_UNICODE);
+    foreach (['Nora', 'Secreto', 'secreto'] as $ajeno) igual(false, str_contains($texto, $ajeno), "$recurso enseña «{$ajeno}»");
+  }
+});
+prueba('No puede tocar sus registros aunque pruebe con sus números', function () use ($bruno, $nora, &$deNora) {
+  foreach (['clientes' => 'cliente', 'productos' => 'producto', 'pedidos' => 'pedido', 'facturas' => 'factura'] as $recurso => $clave) {
+    codigo(404, $bruno->get($recurso, ['id' => $deNora[$clave]['id']]));
+  }
+  codigo(404, $bruno->put('clientes', (int)$deNora['cliente']['id'], ['nombre' => 'Robado']));
+  codigo(404, $bruno->delete('clientes', (int)$deNora['cliente']['id']));
+  codigo(404, $bruno->post('facturar', null, ['id' => $deNora['pedido']['id']]));
+  igual('Cambiado de Nora', $nora->datos($nora->get('clientes', ['id' => $deNora['cliente']['id']]))['nombre']);
+});
+prueba('El ERP principal y las cuentas no se mezclan', function () use ($admin, $nora) {
+  $principal = json_encode($admin->datos($admin->get('clientes')), JSON_UNESCAPED_UNICODE);
+  igual(false, str_contains($principal, 'Nora'), 'administración no los ve en su ERP');
+  igual('Blush Studio S.L.', $admin->datos($admin->get('info'))['empresa']['nombre']);
+  $empresa = ['nombre' => 'Empresa de Nora', 'nif' => '', 'direccion' => '', 'email' => ''];
+  $nora->datos($nora->post('ajustes', ['empresa' => $empresa, 'iva' => 10, 'serie_factura' => 'N', 'serie_rectificativa' => 'S', 'stock_minimo' => 3, 'por_pagina' => 10, 'entorno' => 'desarrollo']));
+  igual('Empresa de Nora', $nora->datos($nora->get('info'))['empresa']['nombre']);
+  igual('Blush Studio S.L.', $admin->datos($admin->get('info'))['empresa']['nombre'], 'sus ajustes son solo suyos');
+  igual('pruebas', $admin->datos($admin->get('estado'))['entorno'], 'no puede cambiar el entorno del servidor');
+});
+prueba('No puede tocar nada de administración ni ver datos del servidor', function () use ($nora, $alta) {
+  foreach (['usuarios', 'sistema', 'copia', 'claves', 'modulos', 'informe', 'actualizar', 'rendimiento'] as $recurso) codigo(403, $nora->get($recurso));
+  codigo(403, $nora->post('usuarios', ['nombre' => 'Otro admin', 'email' => 'otro@empresa.test', 'clave' => 'una-clave-larga', 'rol' => 'admin']));
+  codigo(403, $nora->put('usuarios', 1, ['nombre' => 'Robada', 'email' => 'robada@empresa.test', 'rol' => 'admin', 'clave' => 'una-clave-larga']));
+  codigo(403, $nora->delete('usuarios', 1));
+  codigo(403, $nora->post('reinstalar', ['confirmacion' => 'x', 'clave' => $alta['clave']]));
+  codigo(403, $nora->post('restaurar', ['tablas' => []]));
+  codigo(403, $nora->post('modulos', ['activo' => false], ['modulo' => 'compras']));
+  codigo(403, $nora->post('claves', ['nombre' => 'Mía', 'recursos' => ['clientes']]));
+  codigo(403, $nora->post('actualizar'));
+  codigo(403, $nora->get('consultas', ['sql' => 'SELECT nombre FROM clientes']));
+  igual(null, $nora->datos($nora->get('info'))['entorno'], 'sin versiones del servidor');
+  igual(false, array_key_exists('entorno', $nora->datos($nora->get('ajustes'))));
+  $menu = array_column($nora->datos($nora->get('menu')), 'id');
+  igual([], array_values(array_intersect($menu, ['usuarios', 'sistema', 'modulos', 'api', 'rendimiento'])));
+});
+prueba('Los intentos de inyección SQL no devuelven nada ni rompen nada', function () use ($bruno, $nora) {
+  foreach ([['orden' => 'nombre;DROP TABLE clientes'], ['dir' => 'asc;DROP TABLE clientes'], ['q' => "' OR 1=1 --"], ['buscar' => "' UNION SELECT clave FROM usuarios --"], ['id' => '1 OR 1=1'], ['nombre' => "' OR ''='"]] as $parametros) {
+    igual(false, str_contains(json_encode($bruno->get('clientes', $parametros)[1], JSON_UNESCAPED_UNICODE), 'Nora'));
+  }
+  igual(1, count($nora->datos($nora->get('clientes'))), 'la tabla sigue ahí');
+  $intento = ['tabla' => 'usuarios', 'recurso' => 'usuarios', 'columnas' => ['clave', 'email']];
+  [$codigo] = $bruno->get('consultas', ['definicion' => json_encode($intento)]);
+  igual(true, $codigo >= 400, "la consulta a usuarios se rechaza ($codigo)");
+});
+prueba('Cambia su propia contraseña, aunque sus datos estén en otra base', function () use ($base, $bruno) {
+  $bruno->datos($bruno->post('mi-clave', ['actual' => 'clave-de-bruno', 'nueva' => 'otra-clave-de-bruno']));
+  codigo(401, (new Sesion($base))->entrar('bruno@empresa.test', 'clave-de-bruno'));
+  $otra = new Sesion($base);
+  igual('equipo', $otra->datos($otra->entrar('bruno@empresa.test', 'otra-clave-de-bruno'))['rol']);
+});
+prueba('No se puede repetir un email, ni cambiando mayúsculas, y entra escribiéndolo de cualquier forma', function () use ($anonima, $base, $alta) {
+  [$codigo, $json] = $anonima->post('crear-cuenta', ['email' => 'NORA@empresa.test'] + $alta);
+  igual(422, $codigo);
+  igual(true, isset($json['errores']['email']));
+  $otra = new Sesion($base);
+  igual('equipo', $otra->datos($otra->entrar('NORA@EMPRESA.TEST', $alta['clave']))['rol']);
+});
+prueba('Administración le quita el acceso, con efecto inmediato, y al borrarla se borran sus datos', function () use ($admin, $nora, $bruno, $base, $alta) {
+  $filas = fn(string $email) => array_values(array_filter($admin->datos($admin->get('usuarios')), fn($u) => $u['email'] === $email))[0];
+  $fila = $filas('nora@empresa.test');
+  $admin->datos($admin->put('usuarios', (int)$fila['id'], ['nombre' => $fila['nombre'], 'email' => $fila['email'], 'rol' => 'pendiente']));
+  codigo(401, $nora->get('clientes'));
+  [$codigo, $json] = (new Sesion($base))->entrar($alta['email'], $alta['clave']);
+  igual(403, $codigo);
+  igual(true, str_contains($json['error'], 'no tiene acceso'));
+  igual(true, in_array('#/usuarios', array_column($admin->datos($admin->get('panel'))['alertas'], 'enlace'), true));
+  $admin->datos($admin->delete('usuarios', (int)$fila['id']));
+  $admin->datos($admin->delete('usuarios', (int)$filas('bruno@empresa.test')['id']));
+});
+
 echo "\nAuditoría y sistema\n";
 
 prueba('El registro guarda las operaciones con su usuario', function () use ($admin) {

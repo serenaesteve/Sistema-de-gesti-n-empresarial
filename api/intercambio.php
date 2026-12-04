@@ -154,6 +154,7 @@ function normalizarValor(string $tipo, string $valor): string {
   return match ($tipo) {
     'moneda' => str_replace(['€', ' '], '', preg_match('/,\d{1,2}$/', $valor) ? str_replace(['.', ','], ['', '.'], $valor) : $valor),
     'opcion' => mb_strtolower($valor),
+    'casilla' => (string)(valorCasilla($valor) ?? $valor),
     'fecha' => preg_match('#^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$#', $valor, $m) ? sprintf('%04d-%02d-%02d', $m[3], $m[2], $m[1]) : $valor,  // 15/03/2026
     default => $valor,
   };

@@ -81,12 +81,33 @@ const ICONOS = {
   imprimir: '<path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/>',
   ejecutar: '<path d="M6 4l14 8-14 8z"/>',
   guardar: '<path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><path d="M17 21v-8H7v8M7 3v5h8"/>',
+  // v6.0 (RA4): adaptación a la empresa
+  paneles: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/><path d="M13 17l2-3 2 2 2-4"/>',
+  diseno: '<path d="M6 2h9l5 5v15H6z"/><path d="M14 2v6h6"/><path d="M9 18v-3M12 18v-5M15 18v-2"/>',
+  vistas: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><path d="M8 12h8M12 8v8"/>',
+  integraciones: '<rect x="2" y="3" width="8" height="7" rx="1.5"/><rect x="14" y="14" width="8" height="7" rx="1.5"/><path d="M6 10v3a3 3 0 0 0 3 3h5"/><path d="M18 14v-3a3 3 0 0 0-3-3h-5"/>',
+  personalizar: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/><path d="m15 5 3 3"/>',
+  encargo: '<path d="M9 3h6l1 3H8z"/><path d="M5 6h14v14a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1z"/><path d="m9 13 2 2 4-4"/>',
+  horno: '<path d="M12 2c2 3 4 4.5 4 8a4 4 0 0 1-8 0c0-2 1-3 1-3 0 1.5 1 2 1 2 0-3 1-5 2-7z"/><path d="M4 21h16M6 17h12"/>',
+  pincel: '<path d="M18.4 2.6a2 2 0 0 1 2.9 2.9L11 15.8 8.2 13z"/><path d="M8 13c-2 0-4 1.5-4 4 0 1.5-1 2.5-2 3 3 1 7 0 8.5-2.5.6-1 .5-2-.3-2.8"/>',
+  caja: '<path d="M3 7l9-4 9 4v10l-9 4-9-4z"/><path d="M3 7l9 4 9-4M12 11v10"/><path d="m7.5 5 9 4"/>',
+  calendario: '<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',
+  etiqueta: '<path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="8" cy="8" r="1.5"/>',
+  herramienta: '<path d="M14.7 6.3a4 4 0 0 0 5 5L21 13l-8 8-3-3 1.4-1.4a4 4 0 0 0-5-5L3 8l5-5 1.3 1.3a4 4 0 0 0 5.4 2z"/>',
+  camion: '<path d="M1 3h15v13H1z"/><path d="M16 8h4l3 3v5h-7z"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/>',
+  arriba: '<path d="m18 15-6-6-6 6"/>',
+  abajo: '<path d="m6 9 6 6 6-6"/>',
+  avanzar: '<path d="M5 12h14"/><path d="m13 6 6 6-6 6"/>',
+  sincronizar: '<path d="M21 12a9 9 0 0 1-15.5 6.2L3 16"/><path d="M3 12a9 9 0 0 1 15.5-6.2L21 8"/><path d="M21 3v5h-5M3 21v-5h5"/>',
+  codigo: '<path d="m16 18 6-6-6-6M8 6l-6 6 6 6"/>',
+  historial: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l4 2"/>',
+  ancho: '<path d="M21 12H3"/><path d="m7 8-4 4 4 4M17 8l4 4-4 4"/>',
 };
 
 export function icono(nombre) {
   if (!ICONOS[nombre]) nombre = "panel";
   const plantilla = document.createElement("template");
-  plantilla.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONOS[nombre]}</svg>`;
+  plantilla.innerHTML = `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONOS[nombre]}</svg>`;
   return plantilla.content.firstChild;
 }
 
@@ -129,7 +150,8 @@ export function hoyIso() {
 // ---------- Piezas de interfaz ----------
 
 export function insignia(texto, color) {
-  return h("span", { class: `insignia ${color ?? ""}` }, texto);
+  const t = String(texto ?? "");
+  return h("span", { class: `insignia ${color ?? ""}` }, t.charAt(0).toUpperCase() + t.slice(1));
 }
 
 // Cabecera de página: antetítulo (sección), título, descripción y acciones.
@@ -207,4 +229,77 @@ export function descargar(nombre, contenido, tipo = "text/markdown") {
 // Escapa el texto para meterlo en una celda de tabla Markdown.
 export function celdaMd(valor) {
   return String(valor ?? "").replaceAll("|", "\\|").replaceAll("\n", " ");
+}
+
+// ---------- Formularios en ventana (v6.0) ----------
+
+// Campo con su etiqueta, su ayuda y su hueco para el error, enlazados para los lectores de pantalla
+export function campoForm({ id, etiqueta, control, ayuda, error, ancho = false, obligatorio = false }) {
+  control.id ||= id;
+  const clave = error ?? control.name ?? id;
+  const idAyuda = ayuda && `${control.id}-ayuda`;
+  const idError = `${control.id}-error`;
+  control.setAttribute("aria-describedby", [idAyuda, idError].filter(Boolean).join(" "));
+  if (control.name == null || control.name === "") control.dataset.campo = clave;
+  return h("div", { class: `campo ${ancho ? "campo--ancho" : ""}` },
+    h("label", { for: control.id }, etiqueta, obligatorio && h("span", { class: "obligatorio", "aria-hidden": "true" }, " *")),
+    idAyuda && h("small", { class: "ayuda", id: idAyuda }, ayuda),
+    control,
+    h("span", { class: "error", id: idError, "data-error": clave }));
+}
+
+// Coloca cada error de la API junto a su campo (data-error) y pone el foco en el primero
+export function mostrarErrores(contenedor, error, general) {
+  const errores = error.errores ?? {};
+  let primero = null;
+  for (const [clave, mensaje] of Object.entries(errores)) {
+    const hueco = contenedor.querySelector(`[data-error="${CSS.escape(clave)}"]`);
+    const control = contenedor.querySelector(`[data-campo="${CSS.escape(clave)}"], [name="${CSS.escape(clave)}"]`);
+    if (hueco) hueco.textContent = mensaje;
+    else if (general) general.textContent = [general.textContent, mensaje].filter(Boolean).join(" ");
+    control?.setAttribute("aria-invalid", "true");
+    primero ??= control;
+  }
+  if (!Object.keys(errores).length && general) general.textContent = error.message;
+  if (primero) primero.focus();
+  else if (general) { general.tabIndex = -1; general.focus(); }
+}
+
+// Ventana con un formulario. enviar(formulario) guarda y devuelve el resultado; si lanza un error de la API, se
+// marcan los campos y la ventana sigue abierta. Devuelve una promesa con el resultado (null si se cancela).
+export function ventanaFormulario({ titulo, descripcion, cuerpo, boton = "Guardar", peligro = false, ancha = false, enviar }) {
+  return new Promise((resolver) => {
+    const id = `ventana-${Math.random().toString(36).slice(2, 8)}`;
+    const general = h("p", { class: "error campo--ancho", role: "alert" });
+    const aceptar = h("button", { class: `boton ${peligro ? "boton--peligro" : "boton--principal"}`, type: "submit" }, boton);
+    const formulario = h("form", { class: "formulario", novalidate: true },
+      descripcion && h("p", { class: "nota campo--ancho" }, descripcion),
+      cuerpo, general,
+      h("div", { class: "modal-pie" }, h("button", { class: "boton", type: "button", onclick: () => dialogo.close() }, "Cancelar"), aceptar));
+    const dialogo = h("dialog", { class: `modal ${ancha ? "modal--ancha" : ""}`, "aria-labelledby": id }, h("h2", { id }, titulo), formulario);
+    let resultado = null;
+    formulario.addEventListener("submit", async (evento) => {
+      evento.preventDefault();
+      general.textContent = "";
+      formulario.querySelectorAll("[data-error]").forEach((x) => (x.textContent = ""));
+      formulario.querySelectorAll("[aria-invalid]").forEach((x) => x.removeAttribute("aria-invalid"));
+      aceptar.disabled = true;
+      try {
+        resultado = (await enviar(formulario)) ?? true;
+        dialogo.close();
+      } catch (error) {
+        mostrarErrores(formulario, error, general);
+      } finally {
+        aceptar.disabled = false;
+      }
+    });
+    dialogo.addEventListener("close", () => { dialogo.remove(); resolver(resultado); });
+    document.body.append(dialogo);
+    dialogo.showModal();
+  });
+}
+
+// Avisa a la aplicación de que el esquema ha cambiado (tabla o campo nuevo): se recargan menú, esquema y permisos
+export function esquemaCambiado() {
+  document.dispatchEvent(new CustomEvent("erp:esquema-cambiado"));
 }
